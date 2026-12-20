@@ -1,0 +1,198 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <title>Word Order Game - Garcia Game Box Center</title>
+    <style>
+        body {
+            background-color: #000;
+            color: #ccc;
+            font-family: "Courier New", Courier, monospace;
+            display: flex;
+            justify-content: center;
+            margin: 0;
+            padding-top: 20px;
+        }
+        #console {
+            width: 850px;
+            min-height: 550px;
+            border: 2px solid #333;
+            padding: 25px;
+            position: relative;
+        }
+        /* Color mapping for VFP GR+/N */
+        .vfp-green { color: #00FF00; font-weight: bold; text-transform: uppercase; }
+        .highlight { color: #00FF00; font-weight: bold; } 
+        .status-correct { color: #00FF00; }
+        
+        .hidden { display: none; }
+        .line { margin-bottom: 12px; line-height: 1.4; }
+        input {
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid #00FF00;
+            color: #00FF00;
+            font-family: inherit;
+            font-size: 16px;
+            outline: none;
+            width: 400px;
+        }
+        .summary-row { font-size: 0.85em; margin: 4px 0; }
+    </style>
+</head>
+<body>
+
+<div id="console">
+    <div id="game-screen">
+        <div class="line vfp-green">Word Order Game</div>
+        <div class="line" id="q-progress">Question: 1/20</div>
+        <div class="line">Arrange alphabetically:</div>
+        <div class="line" id="word-display" style="font-size: 1.2em;"></div>
+        <br>
+        <div class="line">Use commas, spaces or hyphens to separate words.</div>
+        <div class="line">
+            Your answer: <input type="text" id="user-input" autocomplete="off" autofocus>
+        </div>
+        <div class="line" id="feedback"></div>
+        <div id="next-prompt" style="margin-top: 20px; color: #666;"></div>
+    </div>
+
+    <div id="summary-screen" class="hidden">
+        <div class="line vfp-green">Game Summary</div>
+        <div id="final-score" class="line" style="font-weight: bold;"></div>
+        <div id="summary-list"></div>
+        <br>
+        <div class="line">
+            Enter your name and surname: <input type="text" id="user-name">
+        </div>
+        <div class="line" style="color: #888;">Take a screenshot and save it. Then Press Enter.</div>
+    </div>
+</div>
+
+<script>
+    // 3-word questions derived from laMat3 pool
+    const questions = {
+        1: { q: "brands build campaigns", a: "BRANDS-BUILD-CAMPAIGNS" },
+        2: { q: "browse words fields", a: "BROWSE-FIELDS-WORDS" },
+        3: { q: "businessmen design strategies", a: "BUSINESSMEN-DESIGN-STRATEGIES" },
+        4: { q: "apple mango banana", a: "APPLE-BANANA-MANGO" },
+        5: { q: "car bike truck", a: "BIKE-CAR-TRUCK" },
+        6: { q: "agencies build commerce", a: "AGENCIES-BUILD-COMMERCE" },
+        7: { q: "sun moon star", a: "MOON-STAR-SUN" },
+        8: { q: "pen pencil eraser", a: "ERASER-PEN-PENCIL" },
+        9: { q: "gold silver bronze", a: "BRONZE-GOLD-SILVER" },
+        10: { q: "effective marketing works", a: "EFFECTIVE-MARKETING-WORKS" },
+        15: { q: "mouse keyboard monitor", a: "KEYBOARD-MONITOR-MOUSE" },
+        16: { q: "router switch hub", a: "HUB-ROUTER-SWITCH" },
+        17: { q: "pixel shader buffer", a: "BUFFER-PIXEL-SHADER" },
+        18: { q: "cache memory ram", a: "CACHE-MEMORY-RAM" },
+        19: { q: "virus trojan malware", a: "MALWARE-TROJAN-VIRUS" },
+        20: { q: "compiler linker debugger", a: "COMPILER-DEBUGGER-LINKER" }
+    };
+
+    let qOrder = [];
+    let qCount = 0;
+    let correctas = 0;
+    let summaryData = [];
+    let isWaiting = false;
+
+    function initGame() {
+        // Pool of 3-word questions only
+        let pool3 = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 15, 16, 17, 18, 19, 20];
+        
+        // Randomly fill 20 slots from the 3-word pool
+        for (let i = 0; i < 20; i++) {
+            let randomIndex = Math.floor(Math.random() * pool3.length);
+            qOrder.push(pool3[randomIndex]);
+        }
+        renderQuestion();
+    }
+
+    function properWords(str) { 
+        return str.toLowerCase().split(' ').map(w => w.charAt(0).toUpperCase() + w.slice(1)).join(' ');
+    }
+
+    function renderQuestion() {
+        if (qCount >= 20) {
+            showSummary();
+            return;
+        }
+
+        isWaiting = false;
+        const qIdx = qOrder[qCount];
+        const data = questions[qIdx];
+        
+        document.getElementById('q-progress').innerText = `Question: ${qCount + 1}/20`;
+        document.getElementById('feedback').innerText = "";
+        document.getElementById('next-prompt').innerText = "";
+        document.getElementById('user-input').value = "";
+        document.getElementById('user-input').focus();
+
+        document.getElementById('word-display').innerHTML = data.q.split(' ')
+            .map(w => `<span class="highlight">${w}</span>`)
+            .join(' ');
+    }
+
+    function handleAnswer() {
+        const qIdx = qOrder[qCount];
+        const data = questions[qIdx];
+        const rawInput = document.getElementById('user-input').value.trim();
+        
+        let normalized = rawInput.toUpperCase().replace(/[ ,-]+/g, '-');
+        if (normalized.endsWith('-')) normalized = normalized.slice(0, -1);
+
+        const isCorrect = (normalized === data.a);
+        let statusText = isCorrect ? "CORRECT" : `INCORRECT (Correct: ${data.a})`;
+
+        if (isCorrect) {
+            correctas++;
+            document.getElementById('feedback').innerHTML = `<span class="status-correct">Correct!</span>`;
+        } else {
+            document.getElementById('feedback').innerHTML = `<span>Wrong! Correct: ${data.a}</span>`;
+        }
+
+        summaryData.push({
+            original: data.q,
+            userAnswer: normalized.replace(/-/g, ' '),
+            status: statusText
+        });
+
+        isWaiting = true;
+        document.getElementById('next-prompt').innerText = "Press Enter to continue...";
+    }
+
+    function showSummary() {
+        document.getElementById('game-screen').classList.add('hidden');
+        document.getElementById('summary-screen').classList.remove('hidden');
+        document.getElementById('final-score').innerText = `Final Score: ${correctas}/20`;
+
+        const listContainer = document.getElementById('summary-list');
+        summaryData.forEach((item, index) => {
+            const row = document.createElement('div');
+            row.className = "summary-row";
+            const isCorrect = item.status === "CORRECT";
+            const colorClass = isCorrect ? 'status-correct' : '';
+            
+            row.innerHTML = `Q${index + 1}. Words: ${properWords(item.original)}. Your answer: ${properWords(item.userAnswer)}: <span class="${colorClass}">${item.status}</span>`;
+            listContainer.appendChild(row);
+        });
+        document.getElementById('user-name').focus();
+    }
+
+    document.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            if (document.getElementById('summary-screen').classList.contains('hidden')) {
+                if (!isWaiting) {
+                    if (document.getElementById('user-input').value.trim() !== "") handleAnswer();
+                } else {
+                    qCount++;
+                    renderQuestion();
+                }
+            }
+        }
+    });
+
+    initGame();
+</script>
+</body>
+</html>

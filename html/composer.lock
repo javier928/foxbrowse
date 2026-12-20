@@ -1,0 +1,70 @@
+{
+    "_readme": [
+        "This file locks the dependencies of your project to a known state",
+        "Read more about it at https://getcomposer.org/doc/01-basic-usage.md#installing-dependencies",
+        "This file is @generated automatically"
+    ],
+    "content-hash": "0133a2a9b07dfcb6a1a24bea75ca7a85",
+    "packages": [
+        {
+            "name": "totalcrm/php-dbf",
+            "version": "1.0.5",
+            "source": {
+                "type": "git",
+                "url": "https://github.com/totalcrm/php-dbf.git",
+                "reference": "a5cd086a80ab045d610221813592fb752ac1b09b"
+            },
+            "dist": {
+                "type": "zip",
+                "url": "https://api.github.com/repos/totalcrm/php-dbf/zipball/a5cd086a80ab045d610221813592fb752ac1b09b",
+                "reference": "a5cd086a80ab045d610221813592fb752ac1b09b",
+                "shasum": ""
+            },
+            "require": {
+                "ext-iconv": "*",
+                "php": ">=7.4"
+            },
+            "require-dev": {
+                "phpunit/phpunit": "^7.0||^8.0||^9.0"
+            },
+            "type": "library",
+            "autoload": {
+                "psr-4": {
+                    "TotalCRM\\DBase\\": "src/"
+                }
+            },
+            "notification-url": "https://packagist.org/downloads/",
+            "license": [
+                "MIT"
+            ],
+            "authors": [
+                {
+                    "name": "Alexander Romanenko",
+                    "email": "romanenko.a@bk.ru"
+                }
+            ],
+            "description": "A simple parser for *.dbf files using PHP",
+            "homepage": "https://github.com/totalcrm/php-dbf",
+            "keywords": [
+                "dbase",
+                "dbf",
+                "php"
+            ],
+            "support": {
+                "issues": "https://github.com/totalcrm/php-dbf/issues",
+                "source": "https://github.com/totalcrm/php-dbf/tree/1.0.5"
+            },
+            "time": "2021-12-02T10:38:05+00:00",
+            "published-time": "2021-12-02T10:48:14+00:00"
+        }
+    ],
+    "packages-dev": [],
+    "aliases": [],
+    "minimum-stability": "stable",
+    "stability-flags": {},
+    "prefer-stable": false,
+    "prefer-lowest": false,
+    "platform": {},
+    "platform-dev": {},
+    "plugin-api-version": "2.11.0"
+}

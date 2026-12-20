@@ -1,0 +1,5 @@
+{
+    "require": {
+        "totalcrm/php-dbf": "^1.0"
+    }
+}

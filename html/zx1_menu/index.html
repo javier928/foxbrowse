@@ -1,0 +1,148 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Garcia Game Box Center - Main Menu</title>
+    <style>
+        body {
+            background-color: #000;
+            color: #ccc;
+            font-family: "Courier New", Courier, monospace;
+            display: flex;
+            justify-content: center;
+            align-items: flex-start;
+            height: 100vh;
+            margin: 0;
+            padding-top: 50px;
+        }
+        #console {
+            width: 800px;
+            padding: 20px;
+            border: 2px solid #333;
+            min-height: 500px;
+            position: relative;
+        }
+        .title-yellow { color: #FFFF00; font-weight: bold; text-transform: uppercase; font-size: 1.5em; }
+        .green-text { color: #00FF00; }
+        .menu-list { margin-top: 40px; }
+        .menu-item { margin-bottom: 20px; font-size: 1.2em; }
+        .menu-item a {
+            color: #00FF00;
+            text-decoration: none;
+            outline: none;
+        }
+
+        .menu-item a:hover {
+            background-color: #00FF00;
+            color: #000;
+        }
+        .input-line { margin-top: 40px; border-top: 1px solid #333; padding-top: 20px; }
+        input[type="text"] {
+            background: transparent;
+            border: none;
+            border-bottom: 1px solid #00FF00;
+            color: #00FF00;
+            font-family: "Courier New", Courier, monospace;
+            font-size: 18px;
+            width: 50px;
+            outline: none;
+            text-align: center;
+        }
+    </style>
+</head>
+<body>
+
+<div id="console">
+    <div class="line title-yellow">Garcia Game Box Center</div>
+
+    <div class="line green-text">Version 5.0 - Integrated Menu System</div>
+    
+    <div id="hc-site-counter" style="display:inline-block;font-size:14px;font-weight:bold;color:#f2ee63;background:#04ae0a;padding:8px 18px;border-radius:6px;font-family:monospace;box-shadow:0 2px 6px rgba(0,0,0,.2);">···</div>
+
+<script>
+(function(){
+  var ns = 'brownbook-cloud', key = 'hits', start = 1000, style = 'boxed', bg = '#04ae0a', txt = '#f2ee63';
+
+  function render(val) {
+    var n = (val + start).toString().padStart(6, '0');
+    var el = document.getElementById('hc-site-counter');
+    if (!el) return;
+    if (style === 'odometer') {
+      el.innerHTML = n.split('').map(function(c) {
+        return '<span style="background:'+bg+';color:'+txt+';padding:4px 8px;border-radius:3px;border:1px solid rgba(255,255,255,.15);">'+c+'</span>';
+      }).join('');
+    } else {
+      el.textContent = n;
+    }
+  }
+
+  fetch('https://api.counterapi.dev/v1/' + ns + '/' + key + '/up')
+    .then(function(r){ return r.json(); })
+    .then(function(d){ render(d.count || 0); })
+    .catch(function(){ render(0); });
+})();
+
+</script>
+    <div class="line" style="margin-top: 32px;">Select a training module to begin:</div>
+
+    <div class="menu-list">
+        <div class="menu-item">1. <a href="../hhgame92abc/index.html">Garcia Game Box - Integral (3 Words)</a></div>
+        <div class="menu-item">2. <a href="../zx3_mkt/index.html">Garcia Game Box - Marketing (I)(ZX3)</a></div>
+        <div class="menu-item">3. <a href="../zx4_mkt/index.html">Garcia Game Box - Marketing (II) (ZX4)</a></div>
+        <div class="menu-item">4. <a href="../zx444_mkt/index.html">Garcia Game Box - Aplicaciones de iA en el MKT Digital (ZX444)</a></div>
+        <div class="menu-item">5. <a href="../zx666_mkt/index.html">Garcia Game Box - iA y automatizacion del Marketing (I) (ZX666)</a></div>
+        <div class="menu-item">6. <a href="../zx6_mkt/index.html">Garcia Game Box - iA y automatizacion del Marketing (II) (ZX6)</a></div>
+        <div class="menu-item">7. <a href="../zx7_mkt/index.html">Garcia Game Box - iA y business case (ZX7)</a></div>
+        <div class="menu-item">8. <a href="javascript:void(0)" onclick="window.close()">Exit System</a></div>
+    </div>
+
+    <div class="input-line">
+        Command: <input type="text" id="menu-input" maxlength="1" autofocus autocomplete="off">
+    </div>
+</div>
+
+<script>
+    const menuInput = document.getElementById('menu-input');
+    
+    menuInput.addEventListener('keydown', function(e) {
+        if (e.key === 'Enter') {
+            const choice = menuInput.value.trim();
+            switch(choice) {
+                case '1':
+                    window.location.href = "http://brownbook.cloud/hhgame92abc/index.html";
+                    break;
+                case '2':
+                    window.location.href = "http://brownbook.cloud/zx4_mkt/index.html";
+                    break;
+                case '3':
+                    window.location.href = "https://brownbook.cloud/zx3_mkt/index.html";
+                    break;
+                case '4':
+                    window.location.href = "https://brownbook.cloud/zx444_mkt/index.html";
+                    break;
+                case '5':
+                    window.location.href = "https://brownbook.cloud/zx666_mkt/index.html";
+                    break;
+                case '6':
+                    window.location.href = "https://brownbook.cloud/zx6_mkt/index.html";
+                    break;
+                case '7':
+                    window.location.href = "https://brownbook.cloud/zx7_mkt/index.html";
+                    break;
+                case '8':
+                    window.close();
+                    break;
+                default:
+                    menuInput.value = '';
+                    break;
+            }
+        }
+    });
+
+    // Keep focus on the command input
+    document.addEventListener('click', () => menuInput.focus());
+
+</body>
+
+</html>

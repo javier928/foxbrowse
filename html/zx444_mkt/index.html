@@ -1,0 +1,208 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+   <meta charset="UTF-8">
+   <meta name="viewport" content="width=device-width, initial-scale=1.0">
+   <title>Word Order Game - Garcia Game Box</title>
+   <style>
+       body {
+           background-color: #000;
+           color: #ccc;
+           font-family: "Courier New", Courier, monospace;
+           display: flex;
+           justify-content: center;
+           align-items: flex-start;
+           height: 100vh;
+           margin: 0;
+           padding-top: 50px;
+       }
+       #console {
+           width: 800px;
+           padding: 20px;
+           border: 2px solid #333;
+           min-height: 500px;
+           position: relative;
+       }
+       /* Title changed to Yellow */
+       .title-yellow { color: #FFFF00; font-weight: bold; }
+       
+       .highlight { color: #00FF00; font-weight: bold; }
+       .correct { color: #00FF00; }
+       .incorrect { color: #FF0000; }
+       
+       input[type="text"] {
+           background: transparent;
+           border: none;
+           border-bottom: 1px solid #00FF00;
+           color: #00FF00;
+           font-family: "Courier New", Courier, monospace;
+           font-size: 16px;
+           width: 300px;
+           outline: none;
+       }
+       .line { margin-bottom: 10px; line-height: 1.4; }
+       .summary-table { font-size: 0.85em; margin-top: 10px; }
+       .hidden { display: none; }
+   </style>
+</head>
+<body>
+
+<div id="console">
+   <div id="game-screen">
+       <div class="line title-yellow">W o r d - O r d e r - A c t i v i t y</div>
+       <div id="q-progress" class="line">Question: 1/20</div>
+       <div class="line">Arrange alphabetically, check marketing quotes OR guess the movie title:</div>
+       <div id="word-display" class="line"></div>
+       <br>
+       <div class="line">Use commas, spaces or hyphens to separate words.</div>
+       <div class="line">
+           Your answer: <input type="text" id="user-input" autocomplete="off" autofocus>
+       </div>
+       <div id="feedback" class="line"></div>
+       <div id="next-prompt" class="line hidden">Press Enter to continue...</div>
+   </div>
+
+   <div id="summary-screen" class="hidden">
+       <div class="line correct" style="font-weight: bold;">Summary [Week 4]</div>
+       <div id="final-score" class="line"></div>
+       <div id="summary-list" class="summary-table"></div>
+       <br>
+       <div class="line">
+           Enter your name and surname: <input type="text" id="user-name">
+       </div>
+       <div class="line">Take a screenshot and save it in your drive.</div>
+   </div>
+</div>
+
+<script>
+   // Data derived from VFP source laMat3 [cite: 1, 2, 3]
+   const questions = [
+       { q: "brands build campaigns", a: "BRANDS-BUILD-CAMPAIGNS" },
+       { q: "the knight dark", a: "THE-DARK-KNIGHT" },
+       { q: "businessmen design strategies", a: "BUSINESSMEN-DESIGN-STRATEGIES" },
+       { q: "artificial mango banana", a: "ARTIFICIAL-BANANA-MANGO" },
+       { q: "the mile green", a: "THE-GREEN-MILE" },
+       { q: "agencies build commerce", a: "AGENCIES-BUILD-COMMERCE" },
+       { q: "not all language models use tools with the finesse same", a: "NOT-ALL-LANGUAGE-MODELS-USE-TOOLS-WITH-THE-SAME-FINESSE" },
+       { q: "in translation lost", a: "LOST-IN-TRANSLATION" },
+       { q: "language models need to use tools to work a majority tasks of", a: "LANGUAGE-MODELS-NEED-TO-USE-TOOLS-TO-WORK-A-MAJORITY-OF-TASKS" },
+       { q: "effective marketing works", a: "EFFECTIVE-MARKETING-WORKS" },
+       { q: "brands build good marketing", a: "BRANDS-BUILD-GOOD-MARKETING" }, // Q11 
+       { q: "algorithms build good marketing strategies", a: "ALGORITHMS-BUILD-GOOD-MARKETING-STRATEGIES" }, // Q12 
+       { q: "Anna bought five modern rings today", a: "ANNA-BOUGHT-FIVE-MODERN-RINGS-TODAY" }, // Q13 
+       { q: "Ann bought five golden legacy multicore routers yesterday", a: "ANN-BOUGHT-FIVE-GOLDEN-LEGACY-MULTICORE-ROUTERS-YESTERDAY" }, // Q14 
+       { q: "buy people hope, identity, safety and status", a: "PEOPLE-BUY-HOPE-IDENTITY-SAFETY-AND-STATUS" },
+       { q: "people do not buy what they do understand not", a: "PEOPLE-DO-NOT-BUY-WHAT-THEY-DO-NOT-UNDERSTAND" },
+       { q: "nothing else matters if nobody scrolling stops", a: "NOTHING-ELSE-MATTERS-IF-NOBODY-STOPS-SCROLLING" },
+       { q: "coding assistants use language models to tasks complete ", a: "CODING-ASSISTANTS-USE-LANGUAGE-MODELS-TO-COMPLETE-TASKS" },
+       { q: "good marketing earns attention before it asks trust for", a: "GOOD-MARKETING-EARNS-ATTENTION-BEFORE-IT-ASKS-FOR-TRUST" },
+       { q: "people buy emotions first", a: "PEOPLE-BUY-EMOTIONS-FIRST" }
+   ];
+
+   let qOrder = [];
+   let currentStep = 0;
+   let correctCount = 0;
+   let gameSummary = [];
+   let isWaiting = false;
+
+   function initGame() {
+       // Pool for 3-word questions (Original indices 0-9 and 14-19) [cite: 4, 5]
+       let pool3 = [0,1,2,3,4,5,6,7,8,9,14,15,16,17,18,19];
+       pool3.sort(() => Math.random() - 0.5);
+       
+       // Fixed sequential order for last 4 questions per VFP source [cite: 6]
+       qOrder = [...pool3, 10, 11, 12, 13];
+       showQuestion();
+   }
+
+   function properWords(str) {
+       return str.toLowerCase().replace(/\b\w/g, l => l.toUpperCase());
+   }
+
+   function showQuestion() {
+       if (currentStep >= 20) {
+           showSummary();
+           return;
+       }
+
+       isWaiting = false;
+       const idx = qOrder[currentStep];
+       const qData = questions[idx];
+       
+       document.getElementById('q-progress').innerText = `Question: ${currentStep + 1}/20`;
+       document.getElementById('feedback').innerText = "";
+       document.getElementById('next-prompt').classList.add('hidden');
+       document.getElementById('user-input').value = "";
+       document.getElementById('user-input').focus();
+
+       const wordDisplay = document.getElementById('word-display');
+       wordDisplay.innerHTML = qData.q.split(' ')
+           .map(w => `<span class="highlight">${w}</span>`)
+           .join(' ');
+   }
+
+   function processAnswer() {
+       const idx = qOrder[currentStep];
+       const qData = questions[idx];
+       let input = document.getElementById('user-input').value.trim();
+       
+       // Normalize input per VFP logic [cite: 11, 12]
+       let normalized = input.toUpperCase().replace(/[ ,-]+/g, '-');
+       if(normalized.endsWith('-')) normalized = normalized.slice(0, -1);
+
+       let status = "";
+       if (normalized === qData.a) {
+           correctCount++;
+           status = "CORRECT";
+           document.getElementById('feedback').innerHTML = `<span class="correct">Correct!</span>`;
+       } else {
+           status = `INCORRECT (Correct: ${qData.a})`;
+           document.getElementById('feedback').innerHTML = `<span class="incorrect">Wrong! Correct: ${qData.a}</span>`;
+       }
+
+       gameSummary.push({
+           orig: qData.q,
+           user: normalized.replace(/-/g, ' '),
+           status: status
+       });
+
+       isWaiting = true;
+       document.getElementById('next-prompt').classList.remove('hidden');
+   }
+
+   function showSummary() {
+       document.getElementById('game-screen').classList.add('hidden');
+       document.getElementById('summary-screen').classList.remove('hidden');
+       document.getElementById('final-score').innerText = `Final Score: ${correctCount}/20`;
+
+       const list = document.getElementById('summary-list');
+       list.innerHTML = ""; // Clear list for reset
+       gameSummary.forEach((item, i) => {
+           const div = document.createElement('div');
+           const colorClass = item.status.startsWith("CORRECT") ? "correct" : "";
+           div.className = "line";
+           div.innerHTML = `Q${i+1}. Words: ${properWords(item.orig)}. Your answer: ${properWords(item.user)}: <span class="${colorClass}">${item.status}</span>`;
+           list.appendChild(div);
+       });
+       document.getElementById('user-name').focus();
+   }
+
+   // Unified Key Listener
+   document.addEventListener('keydown', function(e) {
+       if (e.key === 'Enter') {
+           if (document.getElementById('game-screen').classList.contains('hidden')) return;
+           
+           if (!isWaiting) {
+               if (document.getElementById('user-input').value.trim() !== "") processAnswer();
+           } else {
+               currentStep++;
+               showQuestion();
+           }
+       }
+   });
+
+   initGame();
+</script>
+
+</body>
+</html>
