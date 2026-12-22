@@ -433,6 +433,60 @@ function openPhonebookDatabase(): PDO
     return $database;
 }
 
+function normalizePhonebookPassphraseWord(string $word): string
+{
+    $word = mb_strtolower(trim($word), 'UTF-8');
+    return strtr($word, [
+        'á' => 'a', 'à' => 'a', 'ä' => 'a', 'â' => 'a',
+        'é' => 'e', 'è' => 'e', 'ë' => 'e', 'ê' => 'e',
+        'í' => 'i', 'ì' => 'i', 'ï' => 'i', 'î' => 'i',
+        'ó' => 'o', 'ò' => 'o', 'ö' => 'o', 'ô' => 'o',
+        'ú' => 'u', 'ù' => 'u', 'ü' => 'u', 'û' => 'u',
+        'ñ' => 'n', 'ç' => 'c',
+    ]);
+}
+
+function phonebookPassphraseWords(): array
+{
+    if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+        throw new RuntimeException('PDO SQLite is not available.');
+    }
+    $path = __DIR__ . '/moi_ebook125.db';
+    if (!is_file($path) || is_link($path)) {
+        throw new RuntimeException('moi_ebook125.db is missing.');
+    }
+    $database = new PDO('sqlite:' . $path, null, null, [
+        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+    ]);
+    $columns = [];
+    for ($line = 1; $line <= 25; $line++) {
+        $columns[] = '"LINE' . $line . '"';
+    }
+    $statement = $database->prepare(
+        'SELECT ' . implode(', ', $columns)
+        . ' FROM "TBL25_PAGINA25" WHERE "ID" = 25 LIMIT 1'
+    );
+    $statement->execute();
+    $record = $statement->fetch();
+    if (!is_array($record)) {
+        throw new RuntimeException(
+            'Record 25 is missing from table 25 of moi_ebook125.db.'
+        );
+    }
+    $words = [];
+    foreach ($record as $line) {
+        $tokens = preg_split('/[^\p{L}]+/u', (string) $line) ?: [];
+        foreach ($tokens as $token) {
+            $word = normalizePhonebookPassphraseWord($token);
+            if (mb_strlen($word, 'UTF-8') === 6) {
+                $words[$word] = true;
+            }
+        }
+    }
+    return array_keys($words);
+}
+
 function quoteSqliteIdentifier(string $identifier): string
 {
     return '"' . str_replace('"', '""', $identifier) . '"';
@@ -706,7 +760,8 @@ $showDeleteDialog = false;
 $showPhonebookDialog = false;
 $showResetMarksConfirmDialog = false;
 $showPhonebookOptionsDialog = false;
-$showPhonebookCityDialog = false;
+$showPhonebookPassphraseDialog = false;
+$phonebookPassphraseTriesLeft = 3;
 $showPhonebookLocateDialog = false;
 $showPhonebookEditEmailDialog = false;
 $showPhonebookEditDialog = false;
@@ -1550,6 +1605,88 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     . $error->getMessage();
             }
         }
+    } elseif ($action === 'phonebook_passphrase') {
+        $phonebookMode = true;
+        $attempts = $_SESSION['foxbrowse_phonebook_passphrase_attempts'] ?? 0;
+        if (!is_int($attempts) || $attempts < 0 || $attempts > 3) {
+            $attempts = 0;
+        }
+        try {
+            $entered = normalizePhonebookPassphraseWord(
+                (string) ($_POST['passphrase'] ?? '')
+            );
+            $validWords = phonebookPassphraseWords();
+            if (mb_strlen($entered, 'UTF-8') === 6
+                && in_array($entered, $validWords, true)) {
+                $_SESSION['foxbrowse_phonebook_passphrase_ok'] = true;
+                unset(
+                    $_SESSION['foxbrowse_phonebook_passphrase_pending'],
+                    $_SESSION['foxbrowse_phonebook_passphrase_attempts']
+                );
+                $phonebookDatabase = openPhonebookDatabase();
+                $contact = fetchPhonebookContact($phonebookDatabase, '1');
+                if ($contact === null) {
+                    $phonebookActiveId = '';
+                    unset($_SESSION['foxbrowse_phonebook_active_id']);
+                    $displayLines = ['PHONEBOOK1 has no record with ID 1.'];
+                } else {
+                    $phonebookActiveId = '1';
+                    $_SESSION['foxbrowse_phonebook_active_id'] = $phonebookActiveId;
+                    $displayLines = formatPhonebookRecord($contact);
+                }
+                $showPhonebookOptionsDialog = true;
+                $message = 'Ready.';
+            } else {
+                $attempts++;
+                if ($attempts >= 3) {
+                    $closed = true;
+                    $displayLines = [];
+                    $message = 'Session closed.';
+                    $activeTable = '';
+                    $activeRecord = '';
+                    $activeId = '';
+                    $activePageNumber = '';
+                    $phonebookActiveId = '';
+                    unset(
+                        $_SESSION['foxbrowse_phonebook_passphrase_pending'],
+                        $_SESSION['foxbrowse_phonebook_passphrase_attempts'],
+                        $_SESSION['foxbrowse_phonebook_passphrase_ok'],
+                        $_SESSION['foxbrowse_phonebook_active_id'],
+                        $_SESSION['foxbrowse_active_table'],
+                        $_SESSION['foxbrowse_active_record'],
+                        $_SESSION['foxbrowse_active_id'],
+                        $_SESSION['foxbrowse_active_pagenn']
+                    );
+                } else {
+                    $_SESSION['foxbrowse_phonebook_passphrase_pending'] = true;
+                    $_SESSION['foxbrowse_phonebook_passphrase_attempts'] = $attempts;
+                    $phonebookPassphraseTriesLeft = 3 - $attempts;
+                    $showPhonebookPassphraseDialog = true;
+                    $displayLines = [];
+                    $message = 'Incorrect passphrase. '
+                        . $phonebookPassphraseTriesLeft
+                        . ($phonebookPassphraseTriesLeft === 1 ? ' try' : ' tries')
+                        . ' left.';
+                }
+            }
+        } catch (PDOException | RuntimeException $error) {
+            http_response_code(500);
+            $showPhonebookPassphraseDialog = true;
+            $phonebookPassphraseTriesLeft = max(1, 3 - $attempts);
+            $message = 'Could not check passphrase: ' . $error->getMessage();
+        }
+    } elseif ($action === 'phonebook_option'
+        && empty($_SESSION['foxbrowse_phonebook_passphrase_ok'])) {
+        $phonebookMode = true;
+        $_SESSION['foxbrowse_phonebook_passphrase_pending'] = true;
+        $_SESSION['foxbrowse_phonebook_passphrase_attempts'] ??= 0;
+        $attempts = $_SESSION['foxbrowse_phonebook_passphrase_attempts'];
+        $phonebookPassphraseTriesLeft = is_int($attempts)
+            ? max(1, 3 - $attempts)
+            : 3;
+        $showPhonebookPassphraseDialog = true;
+        $displayLines = [];
+        $message = 'Type the passphrase of six letters of today:';
     } elseif ($action === 'phonebook_option') {
         $phonebookMode = true;
         try {
@@ -2949,19 +3086,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         } elseif (in_array($normalized, ['usephonebook', 'phonebook'], true)) {
             $phonebookMode = true;
             try {
-                $phonebookDatabase = openPhonebookDatabase();
-                $contact = fetchPhonebookContact($phonebookDatabase, '1');
-                if ($contact === null) {
-                    $phonebookActiveId = '';
-                    unset($_SESSION['foxbrowse_phonebook_active_id']);
-                    $displayLines = ['PHONEBOOK1 has no record with ID 1.'];
-                } else {
-                    $phonebookActiveId = '1';
-                    $_SESSION['foxbrowse_phonebook_active_id'] = $phonebookActiveId;
-                    $displayLines = formatPhonebookRecord($contact);
-                }
-                $showPhonebookOptionsDialog = true;
-                $showPhonebookCityDialog = true;
+                openPhonebookDatabase();
+                phonebookPassphraseWords();
+                $_SESSION['foxbrowse_phonebook_passphrase_pending'] = true;
+                $_SESSION['foxbrowse_phonebook_passphrase_attempts'] = 0;
+                unset($_SESSION['foxbrowse_phonebook_passphrase_ok']);
+                $phonebookPassphraseTriesLeft = 3;
+                $showPhonebookPassphraseDialog = true;
+                $displayLines = [];
+                $message = 'Type the passphrase of six letters of today:';
             } catch (PDOException | RuntimeException $error) {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
@@ -3274,23 +3407,32 @@ if ($closed) {
         .dialog-backdrop[hidden] {
             display: none;
         }
-        .phonebook-city-backdrop {
+        .phonebook-passphrase-backdrop {
             z-index: 40;
         }
-        .phonebook-city-window {
-            width: min(420px, 100%);
+        .phonebook-passphrase-window {
+            width: min(460px, 100%);
             text-align: center;
-            cursor: pointer;
         }
-        .phonebook-city-window .phonebook-city-name {
-            margin: 12px 0 20px;
-            color: #7cff7c;
-            font-size: 42px;
+        .phonebook-passphrase-window label {
+            display: block;
+            margin: 0 0 16px;
+            color: #00ffff;
+            font-size: 18px;
             font-weight: bold;
-            letter-spacing: 2px;
         }
-        .phonebook-city-window p {
-            margin: 0;
+        .phonebook-passphrase-window input {
+            width: min(280px, 100%);
+            padding: 10px;
+            border: 2px solid #00ffff;
+            background: #000;
+            color: #7cff7c;
+            font: inherit;
+            font-size: 20px;
+            text-align: center;
+        }
+        .phonebook-passphrase-window .dialog-actions {
+            justify-content: center;
         }
         .replace-dialog,
         .delete-dialog,
@@ -4000,13 +4142,30 @@ if ($closed) {
             </section>
         </div>
     <?php endif; ?>
-    <?php if ($showPhonebookCityDialog): ?>
-        <div class="dialog-backdrop phonebook-city-backdrop" id="phonebook-city-backdrop">
-            <section class="phonebook-window phonebook-city-window" id="phonebook-city-window"
-                role="dialog" aria-modal="true" aria-labelledby="phonebook-city-name"
-                tabindex="-1">
-                <div class="phonebook-city-name" id="phonebook-city-name">Madrid</div>
-                <p>Press any key to continue (or click)</p>
+    <?php if ($showPhonebookPassphraseDialog): ?>
+        <div class="dialog-backdrop phonebook-passphrase-backdrop">
+            <section class="phonebook-window phonebook-passphrase-window"
+                role="dialog" aria-modal="true"
+                aria-labelledby="phonebook-passphrase-label">
+                <form method="post">
+                    <input type="hidden" name="action" value="phonebook_passphrase">
+                    <input type="hidden" name="csrf_token"
+                        value="<?= escapeHtml($_SESSION['foxbrowse_csrf']) ?>">
+                    <label id="phonebook-passphrase-label" for="phonebook-passphrase">
+                        Type the passphrase of six letters of today:
+                    </label>
+                    <input id="phonebook-passphrase" name="passphrase" type="text"
+                        maxlength="32" autocomplete="off" autocapitalize="none"
+                        spellcheck="false" autofocus required>
+                    <p><?= escapeHtml((string) $phonebookPassphraseTriesLeft) ?>
+                        <?= $phonebookPassphraseTriesLeft === 1 ? 'try' : 'tries' ?> left</p>
+                    <?php if (str_starts_with($message, 'Incorrect passphrase.')): ?>
+                        <p role="alert"><?= escapeHtml($message) ?></p>
+                    <?php endif; ?>
+                    <div class="dialog-actions">
+                        <button type="submit">Continue</button>
+                    </div>
+                </form>
             </section>
         </div>
     <?php endif; ?>
@@ -5095,50 +5254,6 @@ if ($closed) {
         }
         const commandForm = document.querySelector('.command-row');
         const commandInput = commandForm.querySelector('input[name="command"]');
-        const phonebookCityBackdrop = document.getElementById(
-            'phonebook-city-backdrop'
-        );
-        if (phonebookCityBackdrop) {
-            const phonebookCityWindow = document.getElementById(
-                'phonebook-city-window'
-            );
-            let phonebookCityDismissed = false;
-            const dismissPhonebookCity = () => {
-                if (phonebookCityDismissed) {
-                    return;
-                }
-                phonebookCityDismissed = true;
-                window.clearTimeout(phonebookCityTimer);
-                document.removeEventListener(
-                    'keydown',
-                    phonebookCityKeydown,
-                    true
-                );
-                phonebookCityBackdrop.remove();
-                const firstPhonebookOption = document.querySelector(
-                    '.phonebook-options-dialog .phonebook-option-button'
-                );
-                if (firstPhonebookOption) {
-                    firstPhonebookOption.focus();
-                }
-            };
-            const phonebookCityKeydown = (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                dismissPhonebookCity();
-            };
-            const phonebookCityTimer = window.setTimeout(
-                dismissPhonebookCity,
-                3000
-            );
-            document.addEventListener('keydown', phonebookCityKeydown, true);
-            phonebookCityBackdrop.addEventListener('click', (event) => {
-                event.preventDefault();
-                event.stopPropagation();
-                dismissPhonebookCity();
-            });
-            phonebookCityWindow.focus();
-        }
         const commandButtons = Array.from(
             document.querySelectorAll('.commands-status [data-command]')
         );
