@@ -30,72 +30,6 @@ function escapeHtml(string $value): string
     return htmlspecialchars($value, ENT_QUOTES | ENT_SUBSTITUTE, 'UTF-8');
 }
 
-function sendEmailUsingPython(
-    string $recipient,
-    string $subject,
-    string $body,
-    string $password
-): void {
-    if (!function_exists('proc_open')) {
-        throw new RuntimeException('The PHP proc_open function is required to send email.');
-    }
-
-    try {
-        $payload = json_encode([
-            'recipient' => $recipient,
-            'subject' => $subject,
-            'body' => $body,
-            'password' => $password,
-        ], JSON_THROW_ON_ERROR);
-    } catch (JsonException $error) {
-        throw new RuntimeException('Could not prepare the email request.', 0, $error);
-    }
-
-    $pythonScript = 'import json, sys; sys.dont_write_bytecode = True; '
-        . 'from send import send_email; '
-        . 'data = json.load(sys.stdin); '
-        . 'sys.exit(0 if send_email(data["recipient"], data["subject"], '
-        . 'data["body"], data["password"]) else 1)';
-    $process = proc_open(
-        ['python3', '-c', $pythonScript],
-        [
-            0 => ['pipe', 'r'],
-            1 => ['pipe', 'w'],
-            2 => ['pipe', 'w'],
-        ],
-        $pipes,
-        __DIR__
-    );
-    if (!is_resource($process)) {
-        throw new RuntimeException('Could not start the email sender.');
-    }
-
-    $written = fwrite($pipes[0], $payload);
-    fclose($pipes[0]);
-    $output = stream_get_contents($pipes[1]);
-    fclose($pipes[1]);
-    $errorOutput = stream_get_contents($pipes[2]);
-    fclose($pipes[2]);
-    $exitCode = proc_close($process);
-
-    if ($written !== strlen($payload)) {
-        throw new RuntimeException('Could not pass the email request to the sender.');
-    }
-    if ($exitCode !== 0) {
-        $details = trim((string) $errorOutput);
-        if ($details === '') {
-            $details = trim((string) $output);
-        }
-        if ($password !== '') {
-            $details = str_replace($password, '[redacted]', $details);
-        }
-        throw new RuntimeException(
-            'Could not send the admin code email.'
-            . ($details === '' ? '' : ' ' . $details)
-        );
-    }
-}
-
 function fit80(string $value): string
 {
     $value = preg_replace('/[\r\n\t]+/', ' ', $value) ?? $value;
@@ -779,11 +713,6 @@ $showPhonebookDeleteDialog = false;
 $showPhonebookListDialog = false;
 $showMarksPdfTitleDialog = false;
 $marksPdfTitle = '';
-$showAdminCodePasswordDialog = false;
-$showAdminCodeEntryDialog = false;
-$showAdminCodeSuccessDialog = false;
-$adminCodeContinueToPhonebook = false;
-$adminCodeInput = '';
 $showPhonebookReplaceStringDialog = false;
 $phonebookTargetValidated = false;
 $showPhonebookReplaceConfirmDialog = false;
@@ -869,80 +798,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
     if (!is_string($token) || !hash_equals($_SESSION['foxbrowse_csrf'], $token)) {
         http_response_code(400);
         $message = 'Invalid command token. Reload the screen.';
-    } elseif ($action === 'cancel_admin_code') {
-        unset(
-            $_SESSION['foxbrowse_admin_code_hash'],
-            $_SESSION['foxbrowse_admin_code_sent_on'],
-            $_SESSION['foxbrowse_admin_code_return_to_phonebook']
-        );
-        $message = 'Phonebook verification cancelled.';
-    } elseif ($action === 'send_admin_code') {
-        $showAdminCodePasswordDialog = true;
-        unset(
-            $_SESSION['foxbrowse_admin_code_hash'],
-            $_SESSION['foxbrowse_admin_code_sent_on']
-        );
-        $password = $_POST['smtp_password'] ?? null;
-        if (!is_string($password) || trim($password) === '') {
-            $message = 'Enter the email server password.';
-        } elseif (strlen($password) > 1024) {
-            $message = 'The email server password is too long.';
-        } else {
-            try {
-                $adminCodeDate = date('Ymd');
-                $letterPool = 'estevez';
-                $randomLetters = '';
-                for ($index = 0; $index < 3; $index++) {
-                    $randomLetters .= $letterPool[
-                        random_int(0, strlen($letterPool) - 1)
-                    ];
-                }
-                $adminCode = $adminCodeDate . $randomLetters;
-                sendEmailUsingPython(
-                    'br@brownbook.cloud',
-                    'This is the code for admin in order to edit marks in the phonebook.',
-                    'The code is: ' . $adminCode,
-                    $password
-                );
-                $_SESSION['foxbrowse_admin_code_hash'] = hash('sha256', $adminCode);
-                $_SESSION['foxbrowse_admin_code_sent_on'] = $adminCodeDate;
-                $showAdminCodePasswordDialog = false;
-                $showAdminCodeEntryDialog = true;
-            } catch (RuntimeException | Random\RandomException $error) {
-                http_response_code(500);
-                $message = $error instanceof Random\RandomException
-                    ? 'Could not generate a secure email code.'
-                    : $error->getMessage();
-            }
-        }
-    } elseif ($action === 'validate_admin_code') {
-        $showAdminCodeEntryDialog = true;
-        $submittedCode = $_POST['admin_code'] ?? null;
-        $expectedCode = date('Ymd');
-        $sentCodeDate = $_SESSION['foxbrowse_admin_code_sent_on'] ?? null;
-        $storedCodeHash = $_SESSION['foxbrowse_admin_code_hash'] ?? null;
-        if (!is_string($submittedCode)
-            || !is_string($sentCodeDate)
-            || !is_string($storedCodeHash)
-            || !hash_equals($expectedCode, $sentCodeDate)
-            || preg_match('/\A[0-9]{8}[estevez]{3}\z/', trim($submittedCode)) !== 1
-            || !hash_equals(
-                $storedCodeHash,
-                hash('sha256', trim($submittedCode))
-            )) {
-            $message = 'The code is not valid. Check your email and try again.';
-        } else {
-            unset(
-                $_SESSION['foxbrowse_admin_code_hash'],
-                $_SESSION['foxbrowse_admin_code_sent_on']
-            );
-            $_SESSION['foxbrowse_phonebook_authorized_on'] = $expectedCode;
-            $adminCodeContinueToPhonebook =
-                ($_SESSION['foxbrowse_admin_code_return_to_phonebook'] ?? false) === true;
-            unset($_SESSION['foxbrowse_admin_code_return_to_phonebook']);
-            $showAdminCodeEntryDialog = false;
-            $showAdminCodeSuccessDialog = true;
-        }
     } elseif ($action === 'export_record_pdf') {
         $recordLines = $_SESSION['foxbrowse_page_lines'] ?? null;
         $showPdfButton = in_array($activeTable, $tableNames, true)
@@ -3026,7 +2881,6 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ['use', 'Select an ebook database'],
                 ['createphonebook', 'Creates a new blank phonebook. All records will be erased.'],
                 ['usephonebook', 'Open the phonebook menu'],
-                ['checkcode', 'Email and verify the phonebook admin code'],
                 ['resetmarks', 'Reset every phonebook mark to 5 for a new course'],
                 ['changemarks', 'Look up a phonebook record by email'],
                 ['marks', 'Alias for changemarks'],
@@ -3091,42 +2945,24 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } elseif ($normalized === 'usephonebook') {
-            $authorizedOn = $_SESSION['foxbrowse_phonebook_authorized_on'] ?? null;
-            if (!is_string($authorizedOn)
-                || !hash_equals(date('Ymd'), $authorizedOn)) {
-                unset(
-                    $_SESSION['foxbrowse_admin_code_hash'],
-                    $_SESSION['foxbrowse_admin_code_sent_on']
-                );
-                $_SESSION['foxbrowse_admin_code_return_to_phonebook'] = true;
-                $showAdminCodePasswordDialog = true;
-            } else {
-                $phonebookMode = true;
-                try {
-                    $phonebookDatabase = openPhonebookDatabase();
-                    $contact = fetchPhonebookContact($phonebookDatabase, '1');
-                    if ($contact === null) {
-                        $phonebookActiveId = '';
-                        unset($_SESSION['foxbrowse_phonebook_active_id']);
-                        $displayLines = ['PHONEBOOK1 has no record with ID 1.'];
-                    } else {
-                        $phonebookActiveId = '1';
-                        $_SESSION['foxbrowse_phonebook_active_id'] = $phonebookActiveId;
-                        $displayLines = formatPhonebookRecord($contact);
-                    }
-                    $showPhonebookOptionsDialog = true;
-                } catch (PDOException | RuntimeException $error) {
-                    http_response_code(500);
-                    $message = 'Could not open phonebook: ' . $error->getMessage();
+            $phonebookMode = true;
+            try {
+                $phonebookDatabase = openPhonebookDatabase();
+                $contact = fetchPhonebookContact($phonebookDatabase, '1');
+                if ($contact === null) {
+                    $phonebookActiveId = '';
+                    unset($_SESSION['foxbrowse_phonebook_active_id']);
+                    $displayLines = ['PHONEBOOK1 has no record with ID 1.'];
+                } else {
+                    $phonebookActiveId = '1';
+                    $_SESSION['foxbrowse_phonebook_active_id'] = $phonebookActiveId;
+                    $displayLines = formatPhonebookRecord($contact);
                 }
+                $showPhonebookOptionsDialog = true;
+            } catch (PDOException | RuntimeException $error) {
+                http_response_code(500);
+                $message = 'Could not open phonebook: ' . $error->getMessage();
             }
-        } elseif ($normalized === 'checkcode') {
-            unset(
-                $_SESSION['foxbrowse_admin_code_hash'],
-                $_SESSION['foxbrowse_admin_code_sent_on'],
-                $_SESSION['foxbrowse_admin_code_return_to_phonebook']
-            );
-            $showAdminCodePasswordDialog = true;
         } elseif ($normalized === 'resetmarks') {
             $phonebookMode = true;
             try {
@@ -3971,9 +3807,6 @@ if ($closed) {
                             && !$showUseDialog && !$showBrowseDialog
                             && !$showChangeMarksLookupDialog
                             && !$showReplaceMarkDialog
-                            && !$showAdminCodePasswordDialog
-                            && !$showAdminCodeEntryDialog
-                            && !$showAdminCodeSuccessDialog
                             ? 'autofocus' : '') ?>
                 >
                 <input type="hidden" name="action" value="command">
@@ -4062,80 +3895,6 @@ if ($closed) {
                         <button type="button" data-cancel-dialog>Cancel</button>
                     </div>
                 </form>
-            </section>
-        </div>
-    <?php endif; ?>
-    <?php if ($showAdminCodePasswordDialog): ?>
-        <div class="dialog-backdrop">
-            <section class="phonebook-window" role="dialog" aria-modal="true"
-                aria-labelledby="admin-code-password-title">
-                <h1 id="admin-code-password-title"><?= ($_SESSION[
-                    'foxbrowse_admin_code_return_to_phonebook'
-                ] ?? false) === true
-                    ? 'Verify access to use the phonebook'
-                    : 'Send phonebook admin code' ?></h1>
-                <form id="admin-code-password-form" method="post" autocomplete="off">
-                    <input type="hidden" name="action" value="send_admin_code">
-                    <input type="hidden" name="csrf_token"
-                        value="<?= escapeHtml($_SESSION['foxbrowse_csrf']) ?>">
-                    <label for="admin-code-smtp-password">Email server password</label>
-                    <input id="admin-code-smtp-password" name="smtp_password"
-                        type="password" maxlength="1024" required autofocus
-                        autocomplete="current-password">
-                    <?php if ($message !== 'Ready.'): ?>
-                        <p role="alert"><?= escapeHtml($message) ?></p>
-                    <?php endif; ?>
-                    <div class="dialog-actions">
-                        <button type="submit" name="action" value="send_admin_code">
-                            Send code
-                        </button>
-                        <button type="submit" name="action" value="cancel_admin_code"
-                            formnovalidate>Cancel</button>
-                    </div>
-                </form>
-            </section>
-        </div>
-        <div id="admin-code-sending-overlay" class="dialog-backdrop"
-            aria-live="polite" hidden>
-            <section class="phonebook-window" role="status">
-                <p>Sending code to br@brownbook.cloud</p>
-            </section>
-        </div>
-    <?php endif; ?>
-    <?php if ($showAdminCodeEntryDialog): ?>
-        <div class="dialog-backdrop">
-            <section class="phonebook-window" role="dialog" aria-modal="true"
-                aria-labelledby="admin-code-entry-title">
-                <h1 id="admin-code-entry-title"><?= ($_SESSION[
-                    'foxbrowse_admin_code_return_to_phonebook'
-                ] ?? false) === true
-                    ? 'Enter the code to use the phonebook'
-                    : 'Check your email for the code' ?></h1>
-                <form method="post" autocomplete="off">
-                    <input type="hidden" name="action" value="validate_admin_code">
-                    <input type="hidden" name="csrf_token"
-                        value="<?= escapeHtml($_SESSION['foxbrowse_csrf']) ?>">
-                    <label for="admin-code-value">Enter the 11-character code</label>
-                    <input id="admin-code-value" name="admin_code" type="password"
-                        inputmode="text" pattern="[0-9]{8}[estevez]{3}" maxlength="11"
-                        required autofocus value="<?= escapeHtml($adminCodeInput) ?>">
-                    <?php if ($message !== 'Ready.'): ?>
-                        <p role="alert"><?= escapeHtml($message) ?></p>
-                    <?php endif; ?>
-                    <div class="dialog-actions">
-                        <button type="submit">Verify code</button>
-                        <button type="button" data-cancel-dialog>Cancel</button>
-                    </div>
-                </form>
-            </section>
-        </div>
-    <?php endif; ?>
-    <?php if ($showAdminCodeSuccessDialog): ?>
-        <div class="dialog-backdrop">
-            <section id="admin-code-success-dialog" class="phonebook-window"
-                role="status" tabindex="-1"
-                data-open-phonebook="<?= $adminCodeContinueToPhonebook ? 'true' : 'false' ?>">
-                <h1>The code entered is valid. Press any key to continue.</h1>
             </section>
         </div>
     <?php endif; ?>
@@ -5305,50 +5064,6 @@ if ($closed) {
         }
         const commandForm = document.querySelector('.command-row');
         const commandInput = commandForm.querySelector('input[name="command"]');
-        const adminCodePasswordForm = document.getElementById(
-            'admin-code-password-form'
-        );
-        if (adminCodePasswordForm) {
-            adminCodePasswordForm.addEventListener('submit', (event) => {
-                if (event.submitter?.value === 'cancel_admin_code') {
-                    return;
-                }
-                if (adminCodePasswordForm.dataset.sending === 'true') {
-                    return;
-                }
-                event.preventDefault();
-                adminCodePasswordForm.dataset.sending = 'true';
-                const sendButton = adminCodePasswordForm.querySelector(
-                    'button[type="submit"]'
-                );
-                if (sendButton) {
-                    sendButton.disabled = true;
-                }
-                const sendingOverlay = document.getElementById(
-                    'admin-code-sending-overlay'
-                );
-                sendingOverlay.hidden = false;
-                window.setTimeout(() => {
-                    HTMLFormElement.prototype.submit.call(adminCodePasswordForm);
-                }, 3000);
-            });
-        }
-        const adminCodeSuccess = document.getElementById(
-            'admin-code-success-dialog'
-        );
-        if (adminCodeSuccess) {
-            const successBackdrop = adminCodeSuccess.closest('.dialog-backdrop');
-            adminCodeSuccess.focus();
-            document.addEventListener('keydown', () => {
-                successBackdrop.remove();
-                if (adminCodeSuccess.dataset.openPhonebook === 'true') {
-                    commandInput.value = 'usephonebook';
-                    commandForm.requestSubmit();
-                } else {
-                    commandInput.focus();
-                }
-            }, { once: true });
-        }
         const commandButtons = Array.from(
             document.querySelectorAll('.commands-status [data-command]')
         );
