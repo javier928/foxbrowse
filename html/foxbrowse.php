@@ -1616,8 +1616,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (string) ($_POST['passphrase'] ?? '')
             );
             $validWords = phonebookPassphraseWords();
-            if (mb_strlen($entered, 'UTF-8') === 6
-                && in_array($entered, $validWords, true)) {
+            if (preg_match('/^([a-z]{6})6([a-z]{6})6$/', $entered, $matches) === 1
+                && in_array($matches[1], $validWords, true)
+                && in_array($matches[2], $validWords, true)) {
                 $_SESSION['foxbrowse_phonebook_passphrase_ok'] = true;
                 unset(
                     $_SESSION['foxbrowse_phonebook_passphrase_pending'],
@@ -1686,7 +1687,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             : 3;
         $showPhonebookPassphraseDialog = true;
         $displayLines = [];
-        $message = 'Type the passphrase of six letters of today:';
+        $message = 'Type the passphrase: 2 cities of 6 letters, like cuenca6madrid6:';
     } elseif ($action === 'phonebook_option') {
         $phonebookMode = true;
         try {
@@ -3094,7 +3095,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $phonebookPassphraseTriesLeft = 3;
                 $showPhonebookPassphraseDialog = true;
                 $displayLines = [];
-                $message = 'Type the passphrase of six letters of today:';
+                $message = 'Type the passphrase: 2 cities of 6 letters, like cuenca6madrid6:';
             } catch (PDOException | RuntimeException $error) {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
@@ -4152,7 +4153,7 @@ if ($closed) {
                     <input type="hidden" name="csrf_token"
                         value="<?= escapeHtml($_SESSION['foxbrowse_csrf']) ?>">
                     <label id="phonebook-passphrase-label" for="phonebook-passphrase">
-                        Type the passphrase of six letters of today:
+                        Type the passphrase: 2 cities of 6 letters, like cuenca6madrid6:
                     </label>
                     <input id="phonebook-passphrase" name="passphrase" type="text"
                         maxlength="32" autocomplete="off" autocapitalize="none"
