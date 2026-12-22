@@ -706,6 +706,7 @@ $showDeleteDialog = false;
 $showPhonebookDialog = false;
 $showResetMarksConfirmDialog = false;
 $showPhonebookOptionsDialog = false;
+$showPhonebookCityDialog = false;
 $showPhonebookLocateDialog = false;
 $showPhonebookEditEmailDialog = false;
 $showPhonebookEditDialog = false;
@@ -2881,6 +2882,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ['use', 'Select an ebook database'],
                 ['createphonebook', 'Creates a new blank phonebook. All records will be erased.'],
                 ['usephonebook', 'Open the phonebook menu'],
+                ['phonebook', 'Alias for usephonebook'],
                 ['resetmarks', 'Reset every phonebook mark to 5 for a new course'],
                 ['changemarks', 'Look up a phonebook record by email'],
                 ['marks', 'Alias for changemarks'],
@@ -2944,7 +2946,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $message = 'Could not create phonebook.db: ' . $error->getMessage();
                 }
             }
-        } elseif ($normalized === 'usephonebook') {
+        } elseif (in_array($normalized, ['usephonebook', 'phonebook'], true)) {
             $phonebookMode = true;
             try {
                 $phonebookDatabase = openPhonebookDatabase();
@@ -2959,6 +2961,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $displayLines = formatPhonebookRecord($contact);
                 }
                 $showPhonebookOptionsDialog = true;
+                $showPhonebookCityDialog = true;
             } catch (PDOException | RuntimeException $error) {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
@@ -3270,6 +3273,24 @@ if ($closed) {
         }
         .dialog-backdrop[hidden] {
             display: none;
+        }
+        .phonebook-city-backdrop {
+            z-index: 40;
+        }
+        .phonebook-city-window {
+            width: min(420px, 100%);
+            text-align: center;
+            cursor: pointer;
+        }
+        .phonebook-city-window .phonebook-city-name {
+            margin: 12px 0 20px;
+            color: #7cff7c;
+            font-size: 42px;
+            font-weight: bold;
+            letter-spacing: 2px;
+        }
+        .phonebook-city-window p {
+            margin: 0;
         }
         .replace-dialog,
         .delete-dialog,
@@ -3976,6 +3997,16 @@ if ($closed) {
                 <?php if ($message !== 'Ready.'): ?>
                     <p role="status"><?= escapeHtml($message) ?></p>
                 <?php endif; ?>
+            </section>
+        </div>
+    <?php endif; ?>
+    <?php if ($showPhonebookCityDialog): ?>
+        <div class="dialog-backdrop phonebook-city-backdrop" id="phonebook-city-backdrop">
+            <section class="phonebook-window phonebook-city-window" id="phonebook-city-window"
+                role="dialog" aria-modal="true" aria-labelledby="phonebook-city-name"
+                tabindex="-1">
+                <div class="phonebook-city-name" id="phonebook-city-name">Madrid</div>
+                <p>Press any key to continue (or click)</p>
             </section>
         </div>
     <?php endif; ?>
@@ -5064,6 +5095,50 @@ if ($closed) {
         }
         const commandForm = document.querySelector('.command-row');
         const commandInput = commandForm.querySelector('input[name="command"]');
+        const phonebookCityBackdrop = document.getElementById(
+            'phonebook-city-backdrop'
+        );
+        if (phonebookCityBackdrop) {
+            const phonebookCityWindow = document.getElementById(
+                'phonebook-city-window'
+            );
+            let phonebookCityDismissed = false;
+            const dismissPhonebookCity = () => {
+                if (phonebookCityDismissed) {
+                    return;
+                }
+                phonebookCityDismissed = true;
+                window.clearTimeout(phonebookCityTimer);
+                document.removeEventListener(
+                    'keydown',
+                    phonebookCityKeydown,
+                    true
+                );
+                phonebookCityBackdrop.remove();
+                const firstPhonebookOption = document.querySelector(
+                    '.phonebook-options-dialog .phonebook-option-button'
+                );
+                if (firstPhonebookOption) {
+                    firstPhonebookOption.focus();
+                }
+            };
+            const phonebookCityKeydown = (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                dismissPhonebookCity();
+            };
+            const phonebookCityTimer = window.setTimeout(
+                dismissPhonebookCity,
+                3000
+            );
+            document.addEventListener('keydown', phonebookCityKeydown, true);
+            phonebookCityBackdrop.addEventListener('click', (event) => {
+                event.preventDefault();
+                event.stopPropagation();
+                dismissPhonebookCity();
+            });
+            phonebookCityWindow.focus();
+        }
         const commandButtons = Array.from(
             document.querySelectorAll('.commands-status [data-command]')
         );
