@@ -479,7 +479,7 @@ function phonebookPassphraseWords(): array
         $tokens = preg_split('/[^\p{L}]+/u', (string) $line) ?: [];
         foreach ($tokens as $token) {
             $word = normalizePhonebookPassphraseWord($token);
-            if (mb_strlen($word, 'UTF-8') === 6) {
+            if (mb_strlen($word, 'UTF-8') >= 5 && mb_strlen($word, 'UTF-8') <= 6) {
                 $words[$word] = true;
             }
         }
@@ -1616,9 +1616,22 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 (string) ($_POST['passphrase'] ?? '')
             );
             $validWords = phonebookPassphraseWords();
-            if (preg_match('/^([a-z]{6})6([a-z]{6})6$/', $entered, $matches) === 1
+            $romanSums = [15 => 'xv', 16 => 'xvi', 17 => 'xvii', 18 => 'xviii'];
+            if (preg_match(
+                    '/^([a-z]{5,6})([56])([a-z]{5,6})([56])([a-z]{5,6})([56])(xv|xvi|xvii|xviii)$/',
+                    $entered,
+                    $matches
+                ) === 1
                 && in_array($matches[1], $validWords, true)
-                && in_array($matches[2], $validWords, true)) {
+                && in_array($matches[3], $validWords, true)
+                && in_array($matches[5], $validWords, true)
+                && strlen($matches[1]) === (int) $matches[2]
+                && strlen($matches[3]) === (int) $matches[4]
+                && strlen($matches[5]) === (int) $matches[6]
+                && strcmp($matches[1], $matches[3]) < 0
+                && strcmp($matches[3], $matches[5]) < 0
+                && ($romanSums[(int) $matches[2] + (int) $matches[4] + (int) $matches[6]] ?? '')
+                    === $matches[7]) {
                 $_SESSION['foxbrowse_phonebook_passphrase_ok'] = true;
                 unset(
                     $_SESSION['foxbrowse_phonebook_passphrase_pending'],
@@ -1687,7 +1700,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             : 3;
         $showPhonebookPassphraseDialog = true;
         $displayLines = [];
-        $message = 'Type the passphrase: 2 cities of 6 letters, like cuenca6madrid6:';
+        $message = 'Enter passphrase of today:';
     } elseif ($action === 'phonebook_option') {
         $phonebookMode = true;
         try {
@@ -3095,7 +3108,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $phonebookPassphraseTriesLeft = 3;
                 $showPhonebookPassphraseDialog = true;
                 $displayLines = [];
-                $message = 'Type the passphrase: 2 cities of 6 letters, like cuenca6madrid6:';
+                $message = 'Enter passphrase of today:';
             } catch (PDOException | RuntimeException $error) {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
@@ -3971,6 +3984,7 @@ if ($closed) {
                             && !$showUseDialog && !$showBrowseDialog
                             && !$showChangeMarksLookupDialog
                             && !$showReplaceMarkDialog
+                            && !$showPhonebookPassphraseDialog
                             ? 'autofocus' : '') ?>
                 >
                 <input type="hidden" name="action" value="command">
@@ -4153,7 +4167,7 @@ if ($closed) {
                     <input type="hidden" name="csrf_token"
                         value="<?= escapeHtml($_SESSION['foxbrowse_csrf']) ?>">
                     <label id="phonebook-passphrase-label" for="phonebook-passphrase">
-                        Type the passphrase: 2 cities of 6 letters, like cuenca6madrid6:
+                        Enter passphrase of today:
                     </label>
                     <input id="phonebook-passphrase" name="passphrase" type="text"
                         maxlength="32" autocomplete="off" autocapitalize="none"
@@ -5134,6 +5148,15 @@ if ($closed) {
         <?php endforeach; ?>
     </div>
     <script>
+        const phonebookPassphraseInput = document.getElementById(
+            'phonebook-passphrase'
+        );
+        if (phonebookPassphraseInput) {
+            phonebookPassphraseInput.focus();
+            window.requestAnimationFrame(() => {
+                phonebookPassphraseInput.focus();
+            });
+        }
         const phonebookReplacementSuccess = document.getElementById(
             'phonebook-replacement-success'
         );
