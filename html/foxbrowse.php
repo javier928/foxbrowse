@@ -446,14 +446,14 @@ function normalizePhonebookPassphraseWord(string $word): string
     ]);
 }
 
-function phonebookPassphraseWords(): array
+function phonebookPassphraseWords(int $minLength = 5, int $maxLength = 6): array
 {
     if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
         throw new RuntimeException('PDO SQLite is not available.');
     }
-    $path = __DIR__ . '/moi_ebook125.db';
+    $path = __DIR__ . '/moi_ebook_cities.db';
     if (!is_file($path) || is_link($path)) {
-        throw new RuntimeException('moi_ebook125.db is missing.');
+        throw new RuntimeException('moi_ebook_cities.db is missing.');
     }
     $database = new PDO('sqlite:' . $path, null, null, [
         PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
@@ -471,7 +471,7 @@ function phonebookPassphraseWords(): array
     $record = $statement->fetch();
     if (!is_array($record)) {
         throw new RuntimeException(
-            'Record 25 is missing from table 25 of moi_ebook125.db.'
+            'Record 25 is missing from table 25 of moi_ebook_cities.db.'
         );
     }
     $words = [];
@@ -479,7 +479,8 @@ function phonebookPassphraseWords(): array
         $tokens = preg_split('/[^\p{L}]+/u', (string) $line) ?: [];
         foreach ($tokens as $token) {
             $word = normalizePhonebookPassphraseWord($token);
-            if (mb_strlen($word, 'UTF-8') >= 5 && mb_strlen($word, 'UTF-8') <= 6) {
+            if (mb_strlen($word, 'UTF-8') >= $minLength
+                && mb_strlen($word, 'UTF-8') <= $maxLength) {
                 $words[$word] = true;
             }
         }
@@ -762,6 +763,8 @@ $showResetMarksConfirmDialog = false;
 $showPhonebookOptionsDialog = false;
 $showPhonebookPassphraseDialog = false;
 $phonebookPassphraseTriesLeft = 3;
+$showDatabasePassphraseDialog = false;
+$databasePassphraseTriesLeft = 3;
 $showPhonebookLocateDialog = false;
 $showPhonebookEditEmailDialog = false;
 $showPhonebookEditDialog = false;
@@ -1687,6 +1690,70 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             http_response_code(500);
             $showPhonebookPassphraseDialog = true;
             $phonebookPassphraseTriesLeft = max(1, 3 - $attempts);
+            $message = 'Could not check passphrase: ' . $error->getMessage();
+        }
+    } elseif ($action === 'database_passphrase') {
+        $attempts = $_SESSION['foxbrowse_database_passphrase_attempts'] ?? 0;
+        if (!is_int($attempts) || $attempts < 0 || $attempts > 3) {
+            $attempts = 0;
+        }
+        try {
+            $entered = normalizePhonebookPassphraseWord(
+                (string) ($_POST['passphrase'] ?? '')
+            );
+            $validWords = phonebookPassphraseWords(5, 10);
+            if (preg_match(
+                    '/^([a-z]{5,10})([0-9]{1,2})([a-z]{5,10})([0-9]{1,2})$/',
+                    $entered,
+                    $matches
+                ) === 1
+                && in_array($matches[1], $validWords, true)
+                && in_array($matches[3], $validWords, true)
+                && strlen($matches[1]) === (int) $matches[2]
+                && strlen($matches[3]) === (int) $matches[4]
+                && strcmp($matches[1], $matches[3]) < 0) {
+                $_SESSION['foxbrowse_database_passphrase_ok'] = true;
+                unset(
+                    $_SESSION['foxbrowse_database_passphrase_pending'],
+                    $_SESSION['foxbrowse_database_passphrase_attempts']
+                );
+                $showUseDialog = true;
+                $message = 'Ready.';
+            } else {
+                $attempts++;
+                if ($attempts >= 3) {
+                    $closed = true;
+                    $displayLines = [];
+                    $message = 'Session closed.';
+                    $activeTable = '';
+                    $activeRecord = '';
+                    $activeId = '';
+                    $activePageNumber = '';
+                    unset(
+                        $_SESSION['foxbrowse_database_passphrase_pending'],
+                        $_SESSION['foxbrowse_database_passphrase_attempts'],
+                        $_SESSION['foxbrowse_database_passphrase_ok'],
+                        $_SESSION['foxbrowse_active_table'],
+                        $_SESSION['foxbrowse_active_record'],
+                        $_SESSION['foxbrowse_active_id'],
+                        $_SESSION['foxbrowse_active_pagenn']
+                    );
+                } else {
+                    $_SESSION['foxbrowse_database_passphrase_pending'] = true;
+                    $_SESSION['foxbrowse_database_passphrase_attempts'] = $attempts;
+                    $databasePassphraseTriesLeft = 3 - $attempts;
+                    $showDatabasePassphraseDialog = true;
+                    $displayLines = [];
+                    $message = 'Incorrect passphrase. '
+                        . $databasePassphraseTriesLeft
+                        . ($databasePassphraseTriesLeft === 1 ? ' try' : ' tries')
+                        . ' left.';
+                }
+            }
+        } catch (PDOException | RuntimeException $error) {
+            http_response_code(500);
+            $showDatabasePassphraseDialog = true;
+            $databasePassphraseTriesLeft = max(1, 3 - $attempts);
             $message = 'Could not check passphrase: ' . $error->getMessage();
         }
     } elseif ($action === 'phonebook_option'
@@ -3030,7 +3097,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         if (in_array($normalized, ['help', 'hlp', 'listcommands'], true)) {
             $commandHelpEntries = [
                 ['browsetable', 'Browse a table or page'],
-                ['use', 'Select an ebook database'],
+                ['use', 'Select an ebook database (passphrase)'],
+                ['usedatabase', 'Select an ebook database (passphrase)'],
                 ['createphonebook', 'Creates a new blank phonebook. All records will be erased.'],
                 ['usephonebook', 'Open the phonebook menu'],
                 ['phonebook', 'Alias for usephonebook'],
@@ -3072,8 +3140,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $_SESSION['foxbrowse_active_id'],
                 $_SESSION['foxbrowse_active_pagenn']
             );
-        } elseif ($normalized === 'use') {
-            $showUseDialog = true;
+        } elseif (in_array($normalized, ['use', 'usedatabase'], true)) {
+            try {
+                phonebookPassphraseWords(5, 10);
+                $_SESSION['foxbrowse_database_passphrase_pending'] = true;
+                $_SESSION['foxbrowse_database_passphrase_attempts'] = 0;
+                unset($_SESSION['foxbrowse_database_passphrase_ok']);
+                $databasePassphraseTriesLeft = 3;
+                $showDatabasePassphraseDialog = true;
+                $displayLines = [];
+                $message = 'Enter passphrase of today (Example: Arona5Madrid?):';
+            } catch (PDOException | RuntimeException $error) {
+                http_response_code(500);
+                $message = 'Could not open database selection: '
+                    . $error->getMessage();
+            }
         } elseif ($normalized === 'createphonebook') {
             $phonebookPath = __DIR__ . '/phonebook.db';
             if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
@@ -4184,6 +4265,33 @@ if ($closed) {
             </section>
         </div>
     <?php endif; ?>
+    <?php if ($showDatabasePassphraseDialog): ?>
+        <div class="dialog-backdrop phonebook-passphrase-backdrop">
+            <section class="phonebook-window phonebook-passphrase-window"
+                role="dialog" aria-modal="true"
+                aria-labelledby="database-passphrase-label">
+                <form method="post">
+                    <input type="hidden" name="action" value="database_passphrase">
+                    <input type="hidden" name="csrf_token"
+                        value="<?= escapeHtml($_SESSION['foxbrowse_csrf']) ?>">
+                    <label id="database-passphrase-label" for="database-passphrase">
+                        Enter passphrase of today (Example: Arona5Madrid?):
+                    </label>
+                    <input id="database-passphrase" name="passphrase" type="text"
+                        maxlength="32" autocomplete="off" autocapitalize="none"
+                        spellcheck="false" autofocus required>
+                    <p><?= escapeHtml((string) $databasePassphraseTriesLeft) ?>
+                        <?= $databasePassphraseTriesLeft === 1 ? 'try' : 'tries' ?> left</p>
+                    <?php if (str_starts_with($message, 'Incorrect passphrase.')): ?>
+                        <p role="alert"><?= escapeHtml($message) ?></p>
+                    <?php endif; ?>
+                    <div class="dialog-actions">
+                        <button type="submit">Continue</button>
+                    </div>
+                </form>
+            </section>
+        </div>
+    <?php endif; ?>
     <?php if ($showPhonebookFieldsDialog): ?>
         <div class="dialog-backdrop">
             <section class="phonebook-window" role="dialog" aria-modal="true"
@@ -5138,7 +5246,7 @@ if ($closed) {
             'browsetable' => 'Browse table',
             'replaceline' => 'Replace line',
             'deleteline' => 'Delete line',
-            'use' => 'Use database',
+            'usedatabase' => 'Use database',
             'usephonebook' => 'Use phonebook',
             'quit' => 'Quit',
         ] as $commandValue => $commandLabel): ?>
@@ -5150,7 +5258,7 @@ if ($closed) {
     <script>
         const phonebookPassphraseInput = document.getElementById(
             'phonebook-passphrase'
-        );
+        ) || document.getElementById('database-passphrase');
         if (phonebookPassphraseInput) {
             phonebookPassphraseInput.focus();
             window.requestAnimationFrame(() => {
