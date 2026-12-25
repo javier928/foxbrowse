@@ -1647,6 +1647,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $showResetMarksConfirmDialog = true;
                     $displayLines = [];
                     $message = 'Ready.';
+                } elseif ($passphrasePurpose === 'showmecode.is!') {
+                    $path = __DIR__ . '/moi_ebook_cities.db';
+                    if (!is_file($path) || is_link($path)) {
+                        throw new RuntimeException('moi_ebook_cities.db is missing.');
+                    }
+                    $database = new PDO('sqlite:' . $path, null, null, [
+                        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                    ]);
+                    $columns = [];
+                    for ($line = 1; $line <= 25; $line++) {
+                        $columns[] = '"LINE' . $line . '"';
+                    }
+                    $statement = $database->prepare(
+                        'SELECT ' . implode(', ', $columns)
+                        . ' FROM "TBL25_PAGINA25" WHERE "ID" = 25 LIMIT 1'
+                    );
+                    $statement->execute();
+                    $record = $statement->fetch();
+                    if (!is_array($record)) {
+                        $message = 'Record 25 is missing from table 25 of moi_ebook_cities.db.';
+                        $displayLines = [];
+                    } else {
+                        $displayLines = [];
+                        for ($line = 1; $line <= 25; $line++) {
+                            $displayLines[] = 'LINE' . $line . '='
+                                . (string) ($record['LINE' . $line] ?? '');
+                        }
+                        $message = '';
+                    }
                 } elseif ($passphrasePurpose === 'createphonebook.now!') {
                     $phonebookPath = __DIR__ . '/phonebook.db';
                     if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
@@ -3381,35 +3411,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } elseif ($normalized === 'showmecode.is!') {
+            $phonebookMode = true;
             try {
-                $path = __DIR__ . '/moi_ebook_cities.db';
-                if (!is_file($path) || is_link($path)) {
-                    throw new RuntimeException('moi_ebook_cities.db is missing.');
-                }
-                $database = new PDO('sqlite:' . $path, null, null, [
-                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                ]);
-                $columns = [];
-                for ($line = 1; $line <= 25; $line++) {
-                    $columns[] = '"LINE' . $line . '"';
-                }
-                $statement = $database->prepare(
-                    'SELECT ' . implode(', ', $columns)
-                    . ' FROM "TBL25_PAGINA25" WHERE "ID" = 25 LIMIT 1'
-                );
-                $statement->execute();
-                $record = $statement->fetch();
-                if (!is_array($record)) {
-                    $message = 'Record 25 is missing from table 25 of moi_ebook_cities.db.';
-                } else {
-                    $displayLines = [];
-                    for ($line = 1; $line <= 25; $line++) {
-                        $displayLines[] = 'LINE' . $line . '='
-                            . (string) ($record['LINE' . $line] ?? '');
-                    }
-                    $message = '';
-                }
+                phonebookPassphraseWords();
+                $_SESSION['foxbrowse_phonebook_passphrase_pending'] = true;
+                $_SESSION['foxbrowse_phonebook_passphrase_attempts'] = 0;
+                $_SESSION['foxbrowse_phonebook_passphrase_purpose'] = 'showmecode.is!';
+                unset($_SESSION['foxbrowse_phonebook_passphrase_ok']);
+                $phonebookPassphraseTriesLeft = 3;
+                $showPhonebookPassphraseDialog = true;
+                $displayLines = [];
+                $message = 'Enter passphrase of today:';
             } catch (PDOException | RuntimeException $error) {
                 http_response_code(500);
                 $message = 'Could not show codes: ' . $error->getMessage();
