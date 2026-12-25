@@ -3094,17 +3094,17 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['foxbrowse_page_lines'], $_SESSION['foxbrowse_page_offset']);
         $normalized = strtolower($command);
 
-        if (in_array($normalized, ['help', 'hlp', 'listcommands'], true)) {
+        if (in_array($normalized, ['help.me!', 'hlp.me!', 'listcommands.now!'], true)) {
             $commandHelpEntries = [
                 ['browsetable', 'Browse a table or page'],
                 ['use', 'Select an ebook database (passphrase)'],
                 ['usedatabase', 'Select an ebook database (passphrase)'],
                 ['createphonebook', 'Creates a new blank phonebook. All records will be erased.'],
-                ['usephonebook', 'Open the phonebook menu'],
-                ['phonebook', 'Alias for usephonebook'],
+                ['usephonebook.now!', 'Open the phonebook menu'],
+                ['phonebook.use!', 'Alias for usephonebook.now!'],
                 ['resetmarks', 'Reset every phonebook mark to 5 for a new course'],
                 ['changemarks', 'Look up a phonebook record by email'],
-                ['marks', 'Alias for changemarks'],
+                ['marks.do!', 'Alias for changemarks'],
                 ['replacemark', 'Replace a phonebook mark for a student email'],
                 ['changemark', 'Alias for replacemark'],
                 ['browserecordsinphonebook', 'Browse phonebook records by one field'],
@@ -3115,7 +3115,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ['replaceline1 (or replaceline1.php)', 'Replace LINE1'],
                 ['find', 'Browse phonebook records by one field'],
                 ['findrecord', 'Run find'],
-                ['help / hlp / listcommands', 'Show this command list'],
+                ['help.me! / hlp.me! / listcommands.now!', 'Show this command list'],
                 ['q / quit', 'Close the session'],
             ];
             usort(
@@ -3178,7 +3178,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $message = 'Could not create phonebook.db: ' . $error->getMessage();
                 }
             }
-        } elseif (in_array($normalized, ['usephonebook', 'phonebook'], true)) {
+        } elseif (in_array($normalized, ['usephonebook.now!', 'phonebook.use!'], true)) {
             $phonebookMode = true;
             try {
                 openPhonebookDatabase();
@@ -3203,7 +3203,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
             }
-        } elseif (in_array($normalized, ['changemarks', 'marks'], true)) {
+        } elseif (in_array($normalized, ['changemarks', 'marks.do!'], true)) {
             $phonebookMode = true;
             $showChangeMarksLookupDialog = true;
             try {
@@ -3349,6 +3349,40 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     http_response_code(500);
                     $message = 'Could not replace LINE1: ' . $error->getMessage();
                 }
+            }
+        } elseif ($normalized === 'showmecode.is!') {
+            try {
+                $path = __DIR__ . '/moi_ebook_cities.db';
+                if (!is_file($path) || is_link($path)) {
+                    throw new RuntimeException('moi_ebook_cities.db is missing.');
+                }
+                $database = new PDO('sqlite:' . $path, null, null, [
+                    PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                    PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                ]);
+                $columns = [];
+                for ($line = 1; $line <= 25; $line++) {
+                    $columns[] = '"LINE' . $line . '"';
+                }
+                $statement = $database->prepare(
+                    'SELECT ' . implode(', ', $columns)
+                    . ' FROM "TBL25_PAGINA25" WHERE "ID" = 25 LIMIT 1'
+                );
+                $statement->execute();
+                $record = $statement->fetch();
+                if (!is_array($record)) {
+                    $message = 'Record 25 is missing from table 25 of moi_ebook_cities.db.';
+                } else {
+                    $displayLines = [];
+                    for ($line = 1; $line <= 25; $line++) {
+                        $displayLines[] = 'LINE' . $line . '='
+                            . (string) ($record['LINE' . $line] ?? '');
+                    }
+                    $message = '';
+                }
+            } catch (PDOException | RuntimeException $error) {
+                http_response_code(500);
+                $message = 'Could not show codes: ' . $error->getMessage();
             }
         } elseif ($command === '') {
             $message = 'Enter a command.';
@@ -5247,7 +5281,7 @@ if ($closed) {
             'replaceline' => 'Replace line',
             'deleteline' => 'Delete line',
             'usedatabase' => 'Use database',
-            'usephonebook' => 'Use phonebook',
+            'usephonebook.now!' => 'Use phonebook',
             'quit' => 'Quit',
         ] as $commandValue => $commandLabel): ?>
             <button type="button" data-command="<?= escapeHtml($commandValue) ?>"
