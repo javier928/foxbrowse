@@ -415,7 +415,7 @@ function openPhonebookDatabase(): PDO
 
     $path = __DIR__ . '/phonebook.db';
     if (!is_file($path) || is_link($path)) {
-        throw new RuntimeException('phonebook.db is missing. Run createphonebook first.');
+        throw new RuntimeException('phonebook.db is missing. Run createphonebook.now! first.');
     }
 
     $database = new PDO('sqlite:' . $path, null, null, [
@@ -427,7 +427,7 @@ function openPhonebookDatabase(): PDO
     );
     $exists->execute(['type' => 'table', 'name' => 'phonebook1']);
     if ($exists->fetchColumn() === false) {
-        throw new RuntimeException('phonebook1 is missing. Run createphonebook first.');
+        throw new RuntimeException('phonebook1 is missing. Run createphonebook.now! first.');
     }
 
     return $database;
@@ -1636,10 +1636,37 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 && ($romanSums[(int) $matches[2] + (int) $matches[4] + (int) $matches[6]] ?? '')
                     === $matches[7]) {
                 $_SESSION['foxbrowse_phonebook_passphrase_ok'] = true;
+                $passphrasePurpose = $_SESSION['foxbrowse_phonebook_passphrase_purpose'] ?? '';
                 unset(
                     $_SESSION['foxbrowse_phonebook_passphrase_pending'],
-                    $_SESSION['foxbrowse_phonebook_passphrase_attempts']
+                    $_SESSION['foxbrowse_phonebook_passphrase_attempts'],
+                    $_SESSION['foxbrowse_phonebook_passphrase_purpose']
                 );
+                if ($passphrasePurpose === 'resetmarks.now!') {
+                    openPhonebookDatabase();
+                    $showResetMarksConfirmDialog = true;
+                    $displayLines = [];
+                    $message = 'Ready.';
+                } elseif ($passphrasePurpose === 'createphonebook.now!') {
+                    $phonebookPath = __DIR__ . '/phonebook.db';
+                    if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+                        http_response_code(500);
+                        $message = 'PDO SQLite is not available.';
+                    } elseif (is_link($phonebookPath) || (file_exists($phonebookPath) && !is_file($phonebookPath))) {
+                        $message = 'phonebook.db is not a regular file; no changes were made.';
+                    } elseif (file_exists($phonebookPath)) {
+                        $showPhonebookDialog = true;
+                        $message = 'phonebook.db already exists. Overwriting removes its existing tables and records.';
+                    } else {
+                        $phonebookDatabase = new PDO('sqlite:' . $phonebookPath, null, null, [
+                            PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
+                            PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
+                        ]);
+                        createPhonebookTable($phonebookDatabase);
+                        $message = 'Created phonebook.db with the phonebook1 table.';
+                    }
+                    $displayLines = [];
+                } else {
                 $phonebookDatabase = openPhonebookDatabase();
                 $contact = fetchPhonebookContact($phonebookDatabase, '1');
                 if ($contact === null) {
@@ -1653,6 +1680,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
                 $showPhonebookOptionsDialog = true;
                 $message = 'Ready.';
+                }
             } else {
                 $attempts++;
                 if ($attempts >= 3) {
@@ -1665,6 +1693,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $activePageNumber = '';
                     $phonebookActiveId = '';
                     unset(
+                        $_SESSION['foxbrowse_phonebook_passphrase_purpose'],
                         $_SESSION['foxbrowse_phonebook_passphrase_pending'],
                         $_SESSION['foxbrowse_phonebook_passphrase_attempts'],
                         $_SESSION['foxbrowse_phonebook_passphrase_ok'],
@@ -3099,20 +3128,20 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ['browsetable', 'Browse a table or page'],
                 ['use', 'Select an ebook database (passphrase)'],
                 ['usedatabase', 'Select an ebook database (passphrase)'],
-                ['createphonebook', 'Creates a new blank phonebook. All records will be erased.'],
+                ['createphonebook.now!', 'Creates a new blank phonebook. All records will be erased.'],
                 ['usephonebook.now!', 'Open the phonebook menu'],
                 ['phonebook.use!', 'Alias for usephonebook.now!'],
-                ['resetmarks', 'Reset every phonebook mark to 5 for a new course'],
+                ['resetmarks.now!', 'Reset every phonebook mark to 5 for a new course'],
                 ['changemarks', 'Look up a phonebook record by email'],
                 ['marks.do!', 'Alias for changemarks'],
-                ['replacemark', 'Replace a phonebook mark for a student email'],
-                ['changemark', 'Alias for replacemark'],
+                ['replacemark.now!', 'Replace a phonebook mark for a student email'],
+                ['changemark', 'Alias for replacemark.now!'],
                 ['browserecordsinphonebook', 'Browse phonebook records by one field'],
                 ['addnewrecordtophonebook', 'Create a new phonebook contact'],
                 ['append', 'Create a new phonebook record'],
-                ['replaceline', 'Replace a line in the active record'],
+                ['replaceline.now!', 'Replace a line in the active record'],
                 ['deleteline', 'Delete a line in the active record'],
-                ['replaceline1 (or replaceline1.php)', 'Replace LINE1'],
+                ['replaceline1.now! (or replaceline1.php)', 'Replace LINE1'],
                 ['find', 'Browse phonebook records by one field'],
                 ['findrecord', 'Run find'],
                 ['help.me! / hlp.me! / listcommands.now!', 'Show this command list'],
@@ -3155,28 +3184,21 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 $message = 'Could not open database selection: '
                     . $error->getMessage();
             }
-        } elseif ($normalized === 'createphonebook') {
-            $phonebookPath = __DIR__ . '/phonebook.db';
-            if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
+        } elseif ($normalized === 'createphonebook.now!') {
+            $phonebookMode = true;
+            try {
+                phonebookPassphraseWords();
+                $_SESSION['foxbrowse_phonebook_passphrase_pending'] = true;
+                $_SESSION['foxbrowse_phonebook_passphrase_attempts'] = 0;
+                $_SESSION['foxbrowse_phonebook_passphrase_purpose'] = 'createphonebook.now!';
+                unset($_SESSION['foxbrowse_phonebook_passphrase_ok']);
+                $phonebookPassphraseTriesLeft = 3;
+                $showPhonebookPassphraseDialog = true;
+                $displayLines = [];
+                $message = 'Enter passphrase of today:';
+            } catch (PDOException | RuntimeException $error) {
                 http_response_code(500);
-                $message = 'PDO SQLite is not available.';
-            } elseif (is_link($phonebookPath) || (file_exists($phonebookPath) && !is_file($phonebookPath))) {
-                $message = 'phonebook.db is not a regular file; no changes were made.';
-            } elseif (file_exists($phonebookPath)) {
-                $showPhonebookDialog = true;
-                $message = 'phonebook.db already exists. Overwriting removes its existing tables and records.';
-            } else {
-                try {
-                    $phonebookDatabase = new PDO('sqlite:' . $phonebookPath, null, null, [
-                        PDO::ATTR_ERRMODE => PDO::ERRMODE_EXCEPTION,
-                        PDO::ATTR_DEFAULT_FETCH_MODE => PDO::FETCH_ASSOC,
-                    ]);
-                    createPhonebookTable($phonebookDatabase);
-                    $message = 'Created phonebook.db with the phonebook1 table.';
-                } catch (PDOException | RuntimeException $error) {
-                    http_response_code(500);
-                    $message = 'Could not create phonebook.db: ' . $error->getMessage();
-                }
+                $message = 'Could not open phonebook: ' . $error->getMessage();
             }
         } elseif (in_array($normalized, ['usephonebook.now!', 'phonebook.use!'], true)) {
             $phonebookMode = true;
@@ -3194,11 +3216,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
             }
-        } elseif ($normalized === 'resetmarks') {
+        } elseif ($normalized === 'resetmarks.now!') {
             $phonebookMode = true;
             try {
                 openPhonebookDatabase();
-                $showResetMarksConfirmDialog = true;
+                phonebookPassphraseWords();
+                $_SESSION['foxbrowse_phonebook_passphrase_pending'] = true;
+                $_SESSION['foxbrowse_phonebook_passphrase_attempts'] = 0;
+                $_SESSION['foxbrowse_phonebook_passphrase_purpose'] = 'resetmarks.now!';
+                unset($_SESSION['foxbrowse_phonebook_passphrase_ok']);
+                $phonebookPassphraseTriesLeft = 3;
+                $showPhonebookPassphraseDialog = true;
+                $displayLines = [];
+                $message = 'Enter passphrase of today:';
             } catch (PDOException | RuntimeException $error) {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
@@ -3212,7 +3242,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
             }
-        } elseif (in_array($normalized, ['replacemark', 'changemark'], true)) {
+        } elseif (in_array($normalized, ['replacemark.now!', 'changemark'], true)) {
             $phonebookMode = true;
             $showReplaceMarkDialog = true;
             try {
@@ -3252,7 +3282,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
             }
-        } elseif ($normalized === 'replaceline') {
+        } elseif ($normalized === 'replaceline.now!') {
             if (in_array($activeTable, $tableNames, true) && $activeId !== '') {
                 if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
                     http_response_code(500);
@@ -3294,8 +3324,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } elseif ($normalized === 'browsetable') {
             $showBrowseDialog = true;
-        } elseif ($normalized === 'replaceline1' || $normalized === 'replaceline1.php'
-            || $normalized === 'replaceline1') {
+        } elseif ($normalized === 'replaceline1.now!' || $normalized === 'replaceline1.php'
+            || $normalized === 'replaceline1.now!') {
             if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
                 http_response_code(500);
                 $message = 'PDO SQLite is not available.';
@@ -5278,7 +5308,7 @@ if ($closed) {
         <span class="commands-status-label">COMMANDS:</span>
         <?php foreach ([
             'browsetable' => 'Browse table',
-            'replaceline' => 'Replace line',
+            'replaceline.now!' => 'Replace line',
             'deleteline' => 'Delete line',
             'usedatabase' => 'Use database',
             'usephonebook.now!' => 'Use phonebook',
