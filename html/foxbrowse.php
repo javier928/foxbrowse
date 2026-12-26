@@ -1642,12 +1642,32 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $_SESSION['foxbrowse_phonebook_passphrase_attempts'],
                     $_SESSION['foxbrowse_phonebook_passphrase_purpose']
                 );
-                if ($passphrasePurpose === 'resetmarks.now!') {
+                if ($passphrasePurpose === 'append.now!') {
+                    openPhonebookDatabase();
+                    $showPhonebookEditDialog = true;
+                    $phonebookEditingId = '';
+                    $phonebookEditValues = array_fill_keys(
+                        array_keys(phonebookEditableFields()),
+                        ''
+                    );
+                    $displayLines = [];
+                    $message = 'Ready.';
+                } elseif ($passphrasePurpose === 'marks.do!') {
+                    openPhonebookDatabase();
+                    $showChangeMarksLookupDialog = true;
+                    $displayLines = [];
+                    $message = 'Ready.';
+                } elseif ($passphrasePurpose === 'replacemark.now!') {
+                    openPhonebookDatabase();
+                    $showReplaceMarkDialog = true;
+                    $displayLines = [];
+                    $message = 'Ready.';
+                } elseif ($passphrasePurpose === 'resetmarks.now!') {
                     openPhonebookDatabase();
                     $showResetMarksConfirmDialog = true;
                     $displayLines = [];
                     $message = 'Ready.';
-                } elseif ($passphrasePurpose === 'showmecode.is!') {
+                } elseif ($passphrasePurpose === 'showmecodes.now!') {
                     $path = __DIR__ . '/moi_ebook_cities.db';
                     if (!is_file($path) || is_link($path)) {
                         throw new RuntimeException('moi_ebook_cities.db is missing.');
@@ -3153,7 +3173,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
         unset($_SESSION['foxbrowse_page_lines'], $_SESSION['foxbrowse_page_offset']);
         $normalized = strtolower($command);
 
-        if (in_array($normalized, ['help.me!', 'hlp.me!', 'listcommands.now!'], true)) {
+        if (in_array($normalized, ['help.me!', 'hlp.me!', 'helpme.now!', 'listcommands.now!'], true)) {
             $commandHelpEntries = [
                 ['browsetable', 'Browse a table or page'],
                 ['use', 'Select an ebook database (passphrase)'],
@@ -3162,19 +3182,19 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ['usephonebook.now!', 'Open the phonebook menu'],
                 ['phonebook.use!', 'Alias for usephonebook.now!'],
                 ['resetmarks.now!', 'Reset every phonebook mark to 5 for a new course'],
-                ['changemarks', 'Look up a phonebook record by email'],
-                ['marks.do!', 'Alias for changemarks'],
+                ['changemarks.now!', 'Look up a phonebook record by email'],
+                ['marks.do!', 'Alias for changemarks.now!'],
                 ['replacemark.now!', 'Replace a phonebook mark for a student email'],
                 ['changemark', 'Alias for replacemark.now!'],
                 ['browserecordsinphonebook', 'Browse phonebook records by one field'],
-                ['addnewrecordtophonebook', 'Create a new phonebook contact'],
-                ['append', 'Create a new phonebook record'],
+                ['addnewrecordtophonebook.now!', 'Create a new phonebook contact'],
+                ['append.now!', 'Create a new phonebook record'],
                 ['replaceline.now!', 'Replace a line in the active record'],
                 ['deleteline', 'Delete a line in the active record'],
                 ['replaceline1.now! (or replaceline1.php)', 'Replace LINE1'],
                 ['find', 'Browse phonebook records by one field'],
                 ['findrecord', 'Run find'],
-                ['help.me! / hlp.me! / listcommands.now!', 'Show this command list'],
+                ['help.me! / hlp.me! / helpme.now! / listcommands.now!', 'Show this command list'],
                 ['q / quit', 'Close the session'],
             ];
             usort(
@@ -3263,23 +3283,36 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
             }
-        } elseif (in_array($normalized, ['changemarks', 'marks.do!'], true)) {
+        } elseif (in_array($normalized, ['changemarks.now!', 'marks.do!'], true)) {
             $phonebookMode = true;
-            $showChangeMarksLookupDialog = true;
             try {
-                openPhonebookDatabase();
+                phonebookPassphraseWords();
+                $_SESSION['foxbrowse_phonebook_passphrase_pending'] = true;
+                $_SESSION['foxbrowse_phonebook_passphrase_attempts'] = 0;
+                $_SESSION['foxbrowse_phonebook_passphrase_purpose'] = 'marks.do!';
+                unset($_SESSION['foxbrowse_phonebook_passphrase_ok']);
+                $phonebookPassphraseTriesLeft = 3;
+                $showPhonebookPassphraseDialog = true;
+                $displayLines = [];
+                $message = 'Enter passphrase of today:';
             } catch (PDOException | RuntimeException $error) {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
             }
         } elseif (in_array($normalized, ['replacemark.now!', 'changemark'], true)) {
             $phonebookMode = true;
-            $showReplaceMarkDialog = true;
             try {
-                openPhonebookDatabase();
+                phonebookPassphraseWords();
+                $_SESSION['foxbrowse_phonebook_passphrase_pending'] = true;
+                $_SESSION['foxbrowse_phonebook_passphrase_attempts'] = 0;
+                $_SESSION['foxbrowse_phonebook_passphrase_purpose'] = 'replacemark.now!';
+                unset($_SESSION['foxbrowse_phonebook_passphrase_ok']);
+                $phonebookPassphraseTriesLeft = 3;
+                $showPhonebookPassphraseDialog = true;
+                $displayLines = [];
+                $message = 'Enter passphrase of today:';
             } catch (PDOException | RuntimeException $error) {
                 http_response_code(500);
-                $showReplaceMarkDialog = false;
                 $message = 'Could not open phonebook: ' . $error->getMessage();
             }
         } elseif (in_array(
@@ -3298,16 +3331,18 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 http_response_code(500);
                 $message = 'Could not browse phonebook fields: ' . $error->getMessage();
             }
-        } elseif ($normalized === 'addnewrecordtophonebook' || $normalized === 'append') {
+        } elseif (in_array($normalized, ['addnewrecordtophonebook.now!', 'append.now!'], true)) {
             $phonebookMode = true;
             try {
-                openPhonebookDatabase();
-                $showPhonebookEditDialog = true;
-                $phonebookEditingId = '';
-                $phonebookEditValues = array_fill_keys(
-                    array_keys(phonebookEditableFields()),
-                    ''
-                );
+                phonebookPassphraseWords();
+                $_SESSION['foxbrowse_phonebook_passphrase_pending'] = true;
+                $_SESSION['foxbrowse_phonebook_passphrase_attempts'] = 0;
+                $_SESSION['foxbrowse_phonebook_passphrase_purpose'] = 'append.now!';
+                unset($_SESSION['foxbrowse_phonebook_passphrase_ok']);
+                $phonebookPassphraseTriesLeft = 3;
+                $showPhonebookPassphraseDialog = true;
+                $displayLines = [];
+                $message = 'Enter passphrase of today:';
             } catch (PDOException | RuntimeException $error) {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
@@ -3410,13 +3445,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $message = 'Could not replace LINE1: ' . $error->getMessage();
                 }
             }
-        } elseif ($normalized === 'showmecode.is!') {
+        } elseif ($normalized === 'showmecodes.now!') {
             $phonebookMode = true;
             try {
                 phonebookPassphraseWords();
                 $_SESSION['foxbrowse_phonebook_passphrase_pending'] = true;
                 $_SESSION['foxbrowse_phonebook_passphrase_attempts'] = 0;
-                $_SESSION['foxbrowse_phonebook_passphrase_purpose'] = 'showmecode.is!';
+                $_SESSION['foxbrowse_phonebook_passphrase_purpose'] = 'showmecodes.now!';
                 unset($_SESSION['foxbrowse_phonebook_passphrase_ok']);
                 $phonebookPassphraseTriesLeft = 3;
                 $showPhonebookPassphraseDialog = true;
@@ -3493,6 +3528,9 @@ if ($closed) {
         }
         .command-help-command {
             color: #00ffff;
+        }
+        .command-help-command-exclamation {
+            color: #00ff00;
         }
         .screen {
             padding: 1px 0;
@@ -4115,7 +4153,7 @@ if ($closed) {
         <div class="screen" id="screen">
             <?php for ($line = 0; $line < 25; $line++): ?>
                 <div class="screen-line"><?php if ($line > 0
-                    && isset($commandHelpEntries[$line - 1])): ?><span class="command-help-command"><?= escapeHtml(
+                    && isset($commandHelpEntries[$line - 1])): ?><span class="<?= str_contains($commandHelpEntries[$line - 1][0], '!') ? 'command-help-command-exclamation' : 'command-help-command' ?>"><?= escapeHtml(
                         $commandHelpEntries[$line - 1][0]
                     ) ?></span><span> - <?= escapeHtml($commandHelpEntries[$line - 1][1]) ?></span><?php else: ?><?= escapeHtml(
                         $screenLines[$line]
