@@ -33,10 +33,10 @@ function escapeHtml(string $value): string
 function fit80(string $value): string
 {
     $value = preg_replace('/[\r\n\t]+/', ' ', $value) ?? $value;
-    if (strlen($value) <= 80) {
+    if (strlen($value) <= 82) {
         return $value;
     }
-    return substr($value, 0, 77) . '...';
+    return substr($value, 0, 79) . '...';
 }
 
 function formatRecordLines(array $row): array
@@ -3185,15 +3185,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ['changemarks.now!', 'Look up a phonebook record by email'],
                 ['marks.do!', 'Alias for changemarks.now!'],
                 ['replacemark.now!', 'Replace a phonebook mark for a student email'],
-                ['changemark', 'Alias for replacemark.now!'],
-                ['browserecordsinphonebook', 'Browse phonebook records by one field'],
+                ['changemark.now!', 'Alias for replacemark.now!'],
+                ['browserecordsinphonebook.now!', 'Browse phonebook records by one field'],
                 ['addnewrecordtophonebook.now!', 'Create a new phonebook contact'],
                 ['append.now!', 'Create a new phonebook record'],
-                ['replaceline.now!', 'Replace a line in the active record'],
+                ['replaceline', 'Replace a line in the active record'],
                 ['deleteline', 'Delete a line in the active record'],
                 ['replaceline1.now! (or replaceline1.php)', 'Replace LINE1'],
-                ['find', 'Browse phonebook records by one field'],
-                ['findrecord', 'Run find'],
+                ['find.now!', 'Browse phonebook records by one field'],
+                ['findrecord.now!', 'Run find.now!'],
                 ['help.me! / hlp.me! / helpme.now! / listcommands.now!', 'Show this command list'],
                 ['q / quit', 'Close the session'],
             ];
@@ -3299,7 +3299,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
             }
-        } elseif (in_array($normalized, ['replacemark.now!', 'changemark'], true)) {
+        } elseif (in_array($normalized, ['replacemark.now!', 'changemark.now!'], true)) {
             $phonebookMode = true;
             try {
                 phonebookPassphraseWords();
@@ -3317,7 +3317,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
             }
         } elseif (in_array(
             $normalized,
-            ['browserecordsinphonebook', 'find', 'findrecord'],
+            ['browserecordsinphonebook.now!', 'find.now!', 'findrecord.now!'],
             true
         )) {
             $phonebookMode = true;
@@ -3347,7 +3347,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 http_response_code(500);
                 $message = 'Could not open phonebook: ' . $error->getMessage();
             }
-        } elseif ($normalized === 'replaceline.now!') {
+        } elseif ($normalized === 'replaceline') {
             if (in_array($activeTable, $tableNames, true) && $activeId !== '') {
                 if (!in_array('sqlite', PDO::getAvailableDrivers(), true)) {
                     http_response_code(500);
@@ -3508,7 +3508,7 @@ if ($closed) {
             font-family: "Courier New", Courier, monospace;
         }
         .retro-screen {
-            width: 86ch;
+            width: 88ch;
             border: 2px solid #d7d7d7;
             border-radius: 4px;
             padding: 0 2ch 1px;
@@ -3518,7 +3518,7 @@ if ($closed) {
                 0 0 24px rgba(255, 255, 255, 0.12);
         }
         .screen-line {
-            width: 80ch;
+            width: 82ch;
             height: 1.2em;
             margin: 0;
             overflow: hidden;
@@ -3537,7 +3537,7 @@ if ($closed) {
         }
         .command-row {
             display: flex;
-            width: 80ch;
+            width: 82ch;
             height: 1.2em;
             align-items: center;
         }
@@ -3567,7 +3567,7 @@ if ($closed) {
             flex: 0 0 auto;
         }
         .command-row input {
-            width: 76ch;
+            width: 78ch;
             height: 1.2em;
             margin: 0;
             padding: 0;
@@ -3660,6 +3660,9 @@ if ($closed) {
             color: #f4f4f4;
             box-shadow: 0 0 24px rgba(0, 255, 255, 0.25);
             transform: translate(-50%, -50%);
+        }
+        .replace-dialog {
+            width: min(calc(440px + 10cm), calc(100vw - 32px));
         }
         .phonebook-window {
             position: fixed;
@@ -5358,7 +5361,7 @@ if ($closed) {
         <span class="commands-status-label">COMMANDS:</span>
         <?php foreach ([
             'browsetable' => 'Browse table',
-            'replaceline.now!' => 'Replace line',
+            'replaceline' => 'Replace line',
             'deleteline' => 'Delete line',
             'usedatabase' => 'Use database',
             'usephonebook.now!' => 'Use phonebook',
