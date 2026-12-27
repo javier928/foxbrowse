@@ -3445,6 +3445,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $message = 'Could not replace LINE1: ' . $error->getMessage();
                 }
             }
+        } elseif ($normalized === 'switchoff' || $normalized === 'turnoff') {
+            header('Location: turnoff.php');
+            exit;
         } elseif ($normalized === 'showmecodes.now!') {
             $phonebookMode = true;
             try {
