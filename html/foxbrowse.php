@@ -3195,7 +3195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ['find.now!', 'Browse phonebook records by one field'],
                 ['findrecord.now!', 'Run find.now!'],
                 ['help.me! / hlp.me! / helpme.now! / listcommands.now!', 'Show this command list'],
-                ['c', 'Open crop2p.php (interactive square crop)'],
+                ['cropnow / crop.now / crop2 / crop2p', 'Open crop2p.php (interactive square crop)'],
                 ['q / quit', 'Close the session'],
             ];
             usort(
@@ -3446,7 +3446,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                     $message = 'Could not replace LINE1: ' . $error->getMessage();
                 }
             }
-        } elseif ($normalized === 'c') {
+        } elseif (in_array($normalized, ['cropnow', 'crop.now', 'crop2', 'crop2p'], true)) {
             header('Location: crop2p.php');
             exit;
         } elseif ($normalized === 'switchoff' || $normalized === 'turnoff') {
@@ -5372,7 +5372,6 @@ if ($closed) {
             'deleteline' => 'Delete line',
             'usedatabase' => 'Use database',
             'usephonebook.now!' => 'Use phonebook',
-            'c' => 'c',
             'quit' => 'Quit',
         ] as $commandValue => $commandLabel): ?>
             <button type="button" data-command="<?= escapeHtml($commandValue) ?>"
