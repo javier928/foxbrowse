@@ -3195,7 +3195,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 ['find.now!', 'Browse phonebook records by one field'],
                 ['findrecord.now!', 'Run find.now!'],
                 ['help.me! / hlp.me! / helpme.now! / listcommands.now!', 'Show this command list'],
-                ['cropnow / crop.now / crop2 / crop2p', 'Open crop2p.php (interactive square crop)'],
+                ['cropnow / crop.now / crop2 / crop2p', 'Open crop2plus.php (interactive crop, Up/Down + Escape)'],
                 ['q / quit', 'Close the session'],
             ];
             usort(
@@ -3447,7 +3447,7 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
                 }
             }
         } elseif (in_array($normalized, ['cropnow', 'crop.now', 'crop2', 'crop2p'], true)) {
-            header('Location: crop2p.php');
+            header('Location: crop2plus.php');
             exit;
         } elseif ($normalized === 'switchoff' || $normalized === 'turnoff') {
             header('Location: turnoff.php');
